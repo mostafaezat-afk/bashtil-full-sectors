@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>خريطة بشتيل البلد التفاعلية — تقسيم الشوارع الطويلة (يمين وشمال السكة الحديد)</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="responsive.css" />
+</head>
+<body>
+  <!-- Top App Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🗺️</div>
+      <div>
+        <h1>خريطة بشتيل البلد التفاعلية</h1>
+        <p id="brandSubtitle">32 شارعاً رئيسياً • 108 قطاعات (~10 شوارع للقطاع) • 982 شارعاً فرعياً • يمين وشمال السكة الحديد</p>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input id="globalSearch" type="text" placeholder="ابحث باسم أي شارع أو قطاع أو مسؤول..." autocomplete="off" />
+      <div id="searchResults" class="search-dropdown hidden"></div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="kpi-pill" id="kpiActivity" title="نوع النشاط الحالي">
+        <span class="dot"></span>
+        <span id="kpiActivityText">النظافة وجمع القمامة</span>
+      </div>
+      <button id="btnViewModeToggle" class="btn btn-outline" title="التبديل بين عرض الموبايل واللاب توب">📱 الموبايل</button>
+      <button id="btnOpenSettings" class="btn btn-outline" title="إعدادات التبويبات والحقول حسب النشاط">⚙️ الإعدادات</button>
+      <button id="btnAdminToggle" class="btn btn-primary">🔐 دخول الأدمن</button>
+    </div>
+  </header>
+
+  <!-- Admin Action Bar -->
+  <div id="adminBar" class="admin-bar hidden">
+    <div class="admin-bar-right">
+      <span class="admin-badge">وضع الأدمن مفعّل</span>
+      <span class="admin-hint">اضغط ضغطتين على أي شارع أو قطاع لإدخال بياناته، أو افتح «⚙️ الإعدادات» لتخصيص الحقول وصلاحيات الظهور.</span>
+    </div>
+    <div class="admin-bar-actions">
+      <button id="btnAdminSettings" class="btn btn-sm btn-dark">⚙️ إعدادات التبويبات والحقول</button>
+      <button id="btnGithubPublish" class="btn btn-sm btn-primary">☁️ نشر على GitHub</button>
+      <button id="btnExportCsv" class="btn btn-sm btn-light">📊 Excel (CSV)</button>
+      <button id="btnExportJson" class="btn btn-sm btn-light">💾 admin_data.json</button>
+      <label class="btn btn-sm btn-light file-label">
+        📂 استيراد
+        <input id="importJsonInput" type="file" accept=".json" hidden />
+      </label>
+      <button id="btnAdminLogout" class="btn btn-sm btn-danger">خروج</button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebarPanel">
+      <!-- Overview Panel: Corridors & Sectors -->
+      <section id="overviewPanel" class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>الشوارع الطويلة وقطاعات بشتيل البلد</h2>
+            <p>ضغطة لعرض التفاصيل المسموح بها • ضغطتين بسرعة لتسجيل الدخول وإدخال البيانات</p>
+          </div>
+          <div class="filter-row">
+            <button class="chip rail-chip active" data-rail="all">الكل (108)</button>
+            <button class="chip rail-chip" data-rail="right_rail">يمين السكة — شرق (75)</button>
+            <button class="chip rail-chip" data-rail="left_rail">شمال السكة — غرب (33)</button>
+          </div>
+          <div class="filter-row">
+            <button class="chip side-chip active" data-rside="all">كل الجوانب</button>
+            <button class="chip side-chip" data-rside="right">الناحية اليمين فقط</button>
+            <button class="chip side-chip" data-rside="left">الناحية الشمال فقط</button>
+          </div>
+        </div>
+        <div id="corridorAccordion" class="corridor-accordion"></div>
+      </section>
+
+      <!-- Sector Detail Panel -->
+      <section id="detailPanel" class="panel hidden">
+        <div class="detail-top" id="detailHeader">
+          <div class="detail-nav">
+            <button id="btnBackOverview" class="btn btn-back">→ كل القطاعات</button>
+            <div class="detail-quick-actions">
+              <button id="btnShowMapMobile" class="btn btn-sm btn-glass mobile-only">🗺️ الخريطة</button>
+              <button id="btnExportSectorPng" class="btn btn-sm btn-glass" title="حفظ صورة لهذا القطاع">📸 حفظ صورة</button>
+              <button id="btnPrintSector" class="btn btn-sm btn-glass">🖨️ طباعة</button>
+            </div>
+          </div>
+          <div class="detail-title-row">
+            <span id="detailBadge" class="detail-badge">قطاع شارع الحرية الأول</span>
+          </div>
+          <h2 id="detailSubtitle"></h2>
+          <p id="detailRailSide" class="detail-bounds"></p>
+          <div class="detail-stats">
+            <div class="d-stat"><strong id="detailStreetCount">0</strong><span>شوارع القطاع</span></div>
+            <div class="d-stat"><strong id="detailLength">0 كم</strong><span>إجمالي الأطوال</span></div>
+          </div>
+        </div>
+
+        <div class="detail-scroll">
+          <!-- Dynamic Sector Info Card -->
+          <div class="card admin-card">
+            <div class="card-head">
+              <h3>📌 بيانات القطاع (<span id="detailActivityLbl"></span>)</h3>
+              <button id="btnEditSectorBtn" class="btn btn-xs btn-primary">✏️ تعديل بيانات القطاع</button>
+            </div>
+            <div id="sectorDynamicRead" class="dynamic-read-wrap"></div>
+          </div>
+
+          <!-- Streets List -->
+          <div class="card streets-card">
+            <div class="card-head">
+              <h3>🛣️ شوارع القطاع (ضغطة للتفاصيل • ضغطتين لإدخال البيانات)</h3>
+            </div>
+            <div id="detailStreetsList" class="streets-list"></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Map Viewport -->
+    <section class="map-stage" id="mapStage">
+      <div class="map-toolbar">
+        <button id="btnZoomIn" class="map-btn" title="تكبير">+</button>
+        <button id="btnZoomOut" class="map-btn" title="تصغير">−</button>
+        <button id="btnResetUrban" class="map-btn" title="إعادة ضبط الخريطة">🎯</button>
+        <button id="btnToggleNames" class="map-btn active" title="إظهار/إخفاء أسماء الشوارع">🏷️</button>
+      </div>
+
+      <div class="map-banner" id="mapBanner">
+        بشتيل البلد بالكامل — مرّر الماوس أو اضغط على أي قطاع أو شارع (ضغطتين لإدخال البيانات)
+      </div>
+
+      <div class="compass-widget">
+        <span class="compass-arrow">▲</span>
+        <span>شمال</span>
+      </div>
+
+      <!-- Mobile floating bar -->
+      <div id="mobileSectorBar" class="mobile-sector-bar hidden">
+        <div class="msb-info">
+          <strong id="msbTitle">القطاع</strong>
+          <span id="msbSub">التفاصيل</span>
+        </div>
+        <button id="btnMsbDetails" class="btn btn-primary btn-sm">📋 الشوارع والتفاصيل</button>
+      </div>
+
+      <div class="map-legend">
+        <span><i class="sw" style="background:#F59E0B"></i> الشارع الطويل الرئيسي للقطاع</span>
+        <span><i class="sw sw-rail"></i> السكة الحديد (يمين / شمال)</span>
+        <span><i class="sw" style="background:#DC2626"></i> شارع عباس المصري</span>
+      </div>
+
+      <div id="mapTooltip" class="map-tooltip hidden"></div>
+
+      <svg id="mapSvg" class="map-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="pillShadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.32" />
+          </filter>
+          <pattern id="mapGrid" width="80" height="80" patternUnits="userSpaceOnUse">
+            <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#E5E1D8" stroke-width="1" />
+          </pattern>
+        </defs>
+        <rect x="-5000" y="-5000" width="10000" height="10000" fill="url(#mapGrid)" />
+        <g id="layerBoundary"></g>
+        <g id="layerWater"></g>
+        <g id="layerRail"></g>
+        <g id="layerBgRoads"></g>
+        <g id="layerCorridors"></g>
+        <g id="layerSectorHulls"></g>
+        <g id="layerSectorStreets"></g>
+        <g id="layerActiveCorridor"></g>
+        <g id="layerLabels"></g>
+        <g id="layerStreetPills"></g>
+      </svg>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Tabs -->
+  <nav id="mobileTabsBar" class="mobile-tabs-bar">
+    <button class="m-tab active" data-mtab="map">🗺️ الخريطة التفاعلية</button>
+    <button class="m-tab" data-mtab="list">📋 القطاعات والشوارع</button>
+  </nav>
+
+  <!-- Street / Sector Public Info Card Modal (Single Click / Single Tap) -->
+  <div id="infoCardModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <div>
+          <span id="icBadge" class="ic-badge">شارع</span>
+          <h3 id="icTitle">اسم الشارع</h3>
+          <p id="icSub" class="ic-sub"></p>
+        </div>
+        <button id="btnCloseInfoCard" class="btn btn-outline btn-sm">✕ إغلاق</button>
+      </div>
+      <div id="icTabsBar" class="modal-tabs-bar"></div>
+      <div id="icBody" class="ic-body"></div>
+      <div class="ic-footer">
+        <span class="ic-tip">💡 اضغط مرتين بسرعة على أي شارع (أو اضغط الزر) لتسجيل الدخول وإدخال البيانات</span>
+        <button id="btnIcEdit" class="btn btn-primary btn-sm">🔐 إدخال / تعديل البيانات</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic Street / Sector Data Entry Modal (After Double-Click + Password 111222) -->
+  <div id="editDataModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card modal-md">
+      <div class="modal-head">
+        <div>
+          <span id="edBadge" class="ic-badge" style="background:#B45309">تعديل البيانات</span>
+          <h3 id="edTitle">إدخال بيانات الشارع</h3>
+          <p id="edSub" class="ic-sub"></p>
+        </div>
+        <button id="btnCloseEditData" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <div id="edTabsBar" class="modal-tabs-bar"></div>
+      <form id="dynamicEditForm">
+        <div id="edFieldsBody" class="ed-fields-body"></div>
+        <div class="modal-actions" style="margin-top:14px">
+          <button type="submit" class="btn btn-primary">💾 حفظ البيانات</button>
+          <button type="button" id="btnCancelEditData" class="btn btn-outline">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Login Modal (Password: 111222) -->
+  <div id="loginModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <h3>🔐 تسجيل دخول الأدمن</h3>
+      <p id="loginContextMsg">أدخل الرقم السري لإدخال وتعديل بيانات الشوارع أو تخصيص الإعدادات.</p>
+      <form id="loginForm">
+        <input type="password" id="pinInput" placeholder="أدخل الرقم السري..." inputmode="numeric" autofocus />
+        <div id="loginError" class="error-msg hidden">الرقم السري غير صحيح — حاول مرة أخرى</div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary">دخول</button>
+          <button type="button" id="btnCloseLogin" class="btn btn-outline">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dynamic Settings Studio Modal (Tabs, Fields, Activity Presets, Public Visibility Checkboxes) -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div>
+          <h3>⚙️ صفحة الإعدادات — تخصيص التبويبات والحقول حسب نوع النشاط</h3>
+          <p class="ic-sub">أضف أو عدّل أو احذف أي تبويب أو حقل، وحدّد بعلامة الصح (☑ مسموح) ما يظهر للجميع عند المرور أو الضغط.</p>
+        </div>
+        <div class="modal-head-actions">
+          <button id="btnSaveSettings" class="btn btn-primary btn-sm">💾 حفظ الإعدادات</button>
+          <button id="btnCloseSettings" class="btn btn-outline btn-sm">إغلاق</button>
+        </div>
+      </div>
+
+      <div class="settings-body">
+        <div class="settings-top-row">
+          <label class="st-inline-lbl">
+            <span>اسم النشاط الحالي:</span>
+            <input type="text" id="setActivityName" placeholder="مثال: النظافة وجمع القمامة" />
+          </label>
+          <div class="preset-group">
+            <span>قوالب جاهزة:</span>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="waste">🗑️ نظافة وقمامة</button>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="utilities">🔧 صيانة ومرافق</button>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="sales">🚚 توزيع ومبيعات</button>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="social">📋 حصر وخدمات</button>
+          </div>
+          <button type="button" id="btnSetChangePin" class="btn btn-xs btn-outline">🔑 تغيير كلمة السر</button>
+        </div>
+
+        <div class="settings-toolbar">
+          <button type="button" id="btnAddTab" class="btn btn-primary btn-sm">➕ إضافة تبويب جديد</button>
+          <span class="vis-note">☑️ علامة الصح (مسموح للجميع) = يظهر للزوار عند المرور بالماوس أو ضغطة الموبايل</span>
+        </div>
+
+        <div id="settingsTabsList" class="settings-tabs-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script src="view-modes.js"></script>
+</body>
+</html>

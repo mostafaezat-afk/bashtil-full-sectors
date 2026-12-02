@@ -1,0 +1,76 @@
+/* Dedicated Mobile & Laptop Mode Overrides */
+body.mode-mobile .mobile-only { display: inline-flex; }
+
+body.mode-mobile .topbar {
+  padding: 8px 10px;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+body.mode-mobile .brand p { display: none; }
+body.mode-mobile .brand h1 { font-size: 13.8px; }
+body.mode-mobile .brand-icon { width: 32px; height: 32px; font-size: 16px; }
+body.mode-mobile .kpi-pill { display: none; }
+body.mode-mobile .search-wrap { order: 3; flex: 1 1 100%; max-width: 100%; }
+body.mode-mobile .topbar-actions { gap: 5px; }
+body.mode-mobile .topbar-actions .btn { padding: 5px 8px; font-size: 11.2px; }
+
+body.mode-mobile .workspace {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+body.mode-mobile .sidebar,
+body.mode-mobile .map-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  border: none;
+}
+body.mode-mobile[data-mobile-tab="map"] .sidebar { display: none; }
+body.mode-mobile[data-mobile-tab="list"] .map-stage { display: none; }
+
+body.mode-mobile .map-banner {
+  top: 10px; right: 10px; left: 60px; max-width: none;
+  font-size: 11.5px; padding: 6px 10px;
+}
+body.mode-mobile .map-toolbar { top: 10px; left: 10px; }
+body.mode-mobile .map-btn { width: 36px; height: 36px; font-size: 16px; }
+body.mode-mobile .compass-widget { bottom: 72px; left: 10px; width: 40px; height: 40px; font-size: 10px; }
+body.mode-mobile .map-legend { display: none; }
+
+body.mode-mobile .mobile-sector-bar {
+  display: flex;
+  position: absolute;
+  bottom: 12px; left: 10px; right: 10px; z-index: 15;
+  background: rgba(15, 23, 42, 0.95); color: #FFFFFF;
+  padding: 9px 12px; border-radius: 12px;
+  align-items: center; justify-content: space-between; gap: 10px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+}
+body.mode-mobile .msb-info { display: flex; flex-direction: column; min-width: 0; }
+body.mode-mobile .msb-info strong { font-size: 14px; }
+body.mode-mobile .msb-info span { font-size: 11.2px; color: #CBD5E1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+body.mode-mobile .mobile-tabs-bar {
+  display: flex;
+  background: #FFFFFF;
+  border-top: 2px solid #E2E8F0;
+  padding: 6px 8px;
+  gap: 8px;
+  z-index: 40;
+}
+body.mode-mobile .m-tab {
+  flex: 1; padding: 9px 10px; border-radius: 10px;
+  border: 1.5px solid #CBD5E1; background: #F8FAFC; color: #334155;
+  font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+body.mode-mobile .m-tab.active {
+  background: #1D4ED8; color: #FFFFFF; border-color: #1D4ED8;
+}
+
+body.mode-mobile .admin-form .form-grid,
+body.mode-mobile .admin-read-grid {
+  grid-template-columns: 1fr;
+}

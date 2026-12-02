@@ -1,0 +1,38 @@
+{
+  "activityName": "النظافة وجمع القمامة",
+  "schema": [
+    {
+      "id": "tab_ops",
+      "title": "بيانات المسؤول والتشغيل",
+      "public": true,
+      "fields": [
+        { "id": "supervisor", "label": "المسؤول عن ملف القمامة", "type": "text", "scope": "both", "public": true, "placeholder": "مثال: أ. محمد أحمد" },
+        { "id": "phone", "label": "رقم الهاتف / الواتساب", "type": "tel", "scope": "both", "public": true, "placeholder": "01012345678" },
+        { "id": "company", "label": "الشركة / المقاول / السيارة", "type": "text", "scope": "both", "public": true, "placeholder": "شركة النظافة - سيارة 3" },
+        { "id": "schedule", "label": "أيام ومواعيد المرور", "type": "text", "scope": "both", "public": true, "placeholder": "يومياً 7 ص - 11 ص" },
+        { "id": "status", "label": "حالة التغطية", "type": "select", "scope": "both", "public": true, "options": ["غير معيّن", "نشط ومغطى بالكامل", "يحتاج متابعة", "متوقف مؤقتاً"] }
+      ]
+    },
+    {
+      "id": "tab_field",
+      "title": "تفاصيل الميدان والملاحظات",
+      "public": true,
+      "fields": [
+        { "id": "bins", "label": "عدد الصناديق / نقاط التجمع", "type": "number", "scope": "both", "public": true, "placeholder": "0" },
+        { "id": "public_notes", "label": "ملاحظات عامة للشارع / القطاع", "type": "textarea", "scope": "both", "public": true, "placeholder": "مواعيد خاصة أو تعليمات للسكان..." },
+        { "id": "last_visit", "label": "تاريخ آخر متابعة", "type": "date", "scope": "both", "public": true }
+      ]
+    },
+    {
+      "id": "tab_internal",
+      "title": "بيانات إدارية داخلية (خاصة بالأدمن)",
+      "public": false,
+      "fields": [
+        { "id": "cost", "label": "قيمة التعاقد / الاشتراك الشهري", "type": "text", "scope": "both", "public": false, "placeholder": "معلومات إدارية داخلية" },
+        { "id": "private_notes", "label": "ملاحظات إدارية سرية", "type": "textarea", "scope": "both", "public": false, "placeholder": "تقييم المقاول أو ملاحظات خاصة لا تظهر للعامة" }
+      ]
+    }
+  ],
+  "sectors": {},
+  "streets": {}
+}
