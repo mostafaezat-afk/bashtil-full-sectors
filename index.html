@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>خريطة بشتيل البلد التفاعلية — OpenStreetMap + 119 قطاعاً منطقياً (~1 كم)</title>
+  <title>خريطة بشتيل البلد (±800 م) — قطاعات بحدود الشوارع الرئيسية على OpenStreetMap</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="responsive.css" />
@@ -13,8 +13,8 @@
     <div class="brand">
       <div class="brand-icon">🗺️</div>
       <div>
-        <h1>خريطة بشتيل البلد — قطاعات منطقية (1 كم) على OpenStreetMap</h1>
-        <p id="brandSubtitle">119 قطاعاً شبكياً متصلاً بدون تداخل • أسماء OpenStreetMap كما هي • 0 شوارع بدون اسم • تنشيط القطاع المختار فقط</p>
+        <h1>خريطة بشتيل البلد (±800 م) — قطاعات بحدود الشوارع الرئيسية</h1>
+        <p id="brandSubtitle">104 قطاعات (~1 كم) بحدود الشوارع الطويلة الرئيسية • خريطة OpenStreetMap صافية كما هي بدون تلوين للشوارع</p>
       </div>
     </div>
 
@@ -58,13 +58,13 @@
       <section id="overviewPanel" class="panel">
         <div class="panel-header">
           <div>
-            <h2>قطاعات بشتيل البلد (منهجية UN-Habitat الشبكية ~1 كم)</h2>
-            <p>اضغط على أي قطاع لتنشيطه فقط وعزل باقي الخريطة • ضغطة للشارع للتفاصيل • ضغطتين لإدخال البيانات</p>
+            <h2>قطاعات بشتيل البلد (±800 م — حدود الشوارع الرئيسية)</h2>
+            <p>اضغط على أي قطاع لعزله بحدوده على خريطة OpenStreetMap الصافية • اضغط على اسم أي شارع لعرض تفاصيله • ضغطتين لإدخال البيانات</p>
           </div>
           <div class="filter-row">
-            <button class="chip rail-chip active" data-rail="all">الكل (119 قطاع)</button>
-            <button class="chip rail-chip" data-rail="right_rail">يمين السكة — شرق (72)</button>
-            <button class="chip rail-chip" data-rail="left_rail">شمال السكة — غرب (47)</button>
+            <button class="chip rail-chip active" data-rail="all" id="chipAll">الكل (104 قطاع)</button>
+            <button class="chip rail-chip" data-rail="right_rail" id="chipRight">يمين السكة — شرق (67)</button>
+            <button class="chip rail-chip" data-rail="left_rail" id="chipLeft">شمال السكة — غرب (37)</button>
           </div>
           <div id="overviewSummaryBar" class="ov-summary-bar"></div>
         </div>
@@ -106,7 +106,7 @@
 
           <div class="card streets-card">
             <div class="card-head">
-              <h3>🛣️ شوارع وحارات القطاع (أسماء OSM الحقيقية + الوحدات)</h3>
+              <h3>🛣️ شوارع القطاع (أسماء OpenStreetMap كما هي — اضغط على أي شارع للتفاصيل)</h3>
             </div>
             <div id="detailStreetsList" class="streets-list"></div>
           </div>
@@ -120,19 +120,18 @@
       <div class="map-toolbar">
         <button id="btnZoomIn" class="map-btn" title="تكبير">+</button>
         <button id="btnZoomOut" class="map-btn" title="تصغير">−</button>
-        <button id="btnResetUrban" class="map-btn" title="إعادة ضبط الإطار">🎯</button>
-        <button id="btnToggleNames" class="map-btn" title="إظهار/إخفاء بطاقات الأسماء فوق الخريطة (الافتراضي ترك أسماء OpenStreetMap ظاهرة)">🏷️</button>
+        <button id="btnResetUrban" class="map-btn" title="إعادة ضبط الإطار (±800 م)">🎯</button>
         <button id="btnBackOverviewMap" class="map-btn hidden" title="إلغاء تحديد القطاع والعودة للكل">🗺️</button>
       </div>
 
       <div class="basemap-switcher" id="basemapSwitcher">
-        <button class="bm-btn active" data-bm="osm" title="خريطة OpenStreetMap المباشرة بأسماء الشوارع الأصلية">🗺️ OpenStreetMap</button>
+        <button class="bm-btn active" data-bm="osm" title="خريطة OpenStreetMap الصافية بأسماء الشوارع الأصلية">🗺️ OpenStreetMap</button>
         <button class="bm-btn" data-bm="sat" title="صور القمر الصناعي الحقيقية (Esri Imagery)">🛰️ قمر صناعي</button>
         <button class="bm-btn" data-bm="hot" title="خريطة OSM تفصيلية واضحة (Humanitarian)">🏙️ خريطة تفصيلية</button>
       </div>
 
       <div class="map-banner" id="mapBanner">
-        خريطة OpenStreetMap المباشرة — اضغط على أي قطاع لتنشيطه فقط وإظهار جميع شوارعه بدون تداخل
+        نطاق بشتيل (±800 م) — حدود القطاعات هي الشوارع الرئيسية • اضغط على أي قطاع لتنشيطه على OpenStreetMap الصافية
       </div>
 
       <div id="mobileSectorBar" class="mobile-sector-bar hidden">
@@ -144,9 +143,8 @@
       </div>
 
       <div class="map-legend" id="mapLegend">
-        <span><i class="sw" style="background:#0F172A"></i> حدود طبيعية غير متداخلة (Voronoi)</span>
-        <span><i class="sw" style="background:#10B981"></i> 📍 نقطة التجميع المقترحة</span>
-        <span><i class="sw" style="background:#2563EB"></i> شوارع القطاع النشط فقط</span>
+        <span><i class="sw" style="background:#0F172A"></i> حدود القطاعات (على الشوارع الطويلة الرئيسية)</span>
+        <span>🗺️ خريطة OpenStreetMap صافية — اضغط على أي شارع لعرض تفاصيله</span>
       </div>
 
       <div id="mapTooltip" class="map-tooltip hidden"></div>
