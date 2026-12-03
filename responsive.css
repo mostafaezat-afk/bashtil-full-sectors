@@ -7,7 +7,7 @@ body.mode-mobile .topbar {
   gap: 7px;
 }
 body.mode-mobile .brand p { display: none; }
-body.mode-mobile .brand h1 { font-size: 13.8px; }
+body.mode-mobile .brand h1 { font-size: 13.4px; }
 body.mode-mobile .brand-icon { width: 32px; height: 32px; font-size: 16px; }
 body.mode-mobile .kpi-pill { display: none; }
 body.mode-mobile .search-wrap { order: 3; flex: 1 1 100%; max-width: 100%; }
@@ -32,26 +32,29 @@ body.mode-mobile[data-mobile-tab="map"] .sidebar { display: none; }
 body.mode-mobile[data-mobile-tab="list"] .map-stage { display: none; }
 
 body.mode-mobile .map-banner {
-  top: 10px; right: 10px; left: 60px; max-width: none;
-  font-size: 11.5px; padding: 6px 10px;
+  top: 10px; right: 10px; left: 58px; max-width: none;
+  font-size: 11.2px; padding: 6px 10px;
 }
 body.mode-mobile .map-toolbar { top: 10px; left: 10px; }
 body.mode-mobile .map-btn { width: 36px; height: 36px; font-size: 16px; }
-body.mode-mobile .compass-widget { bottom: 72px; left: 10px; width: 40px; height: 40px; font-size: 10px; }
+body.mode-mobile .basemap-switcher {
+  bottom: 70px; right: 10px; padding: 3px;
+}
+body.mode-mobile .bm-btn { padding: 4px 7px; font-size: 10.6px; }
 body.mode-mobile .map-legend { display: none; }
 
 body.mode-mobile .mobile-sector-bar {
   display: flex;
   position: absolute;
-  bottom: 12px; left: 10px; right: 10px; z-index: 15;
+  bottom: 10px; left: 10px; right: 10px; z-index: 900;
   background: rgba(15, 23, 42, 0.95); color: #FFFFFF;
   padding: 9px 12px; border-radius: 12px;
   align-items: center; justify-content: space-between; gap: 10px;
   box-shadow: 0 6px 20px rgba(0,0,0,0.3);
 }
 body.mode-mobile .msb-info { display: flex; flex-direction: column; min-width: 0; }
-body.mode-mobile .msb-info strong { font-size: 14px; }
-body.mode-mobile .msb-info span { font-size: 11.2px; color: #CBD5E1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mode-mobile .msb-info strong { font-size: 13.8px; }
+body.mode-mobile .msb-info span { font-size: 11px; color: #CBD5E1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 body.mode-mobile .mobile-tabs-bar {
   display: flex;
@@ -59,7 +62,7 @@ body.mode-mobile .mobile-tabs-bar {
   border-top: 2px solid #E2E8F0;
   padding: 6px 8px;
   gap: 8px;
-  z-index: 40;
+  z-index: 1200;
 }
 body.mode-mobile .m-tab {
   flex: 1; padding: 9px 10px; border-radius: 10px;
@@ -70,7 +73,7 @@ body.mode-mobile .m-tab.active {
   background: #1D4ED8; color: #FFFFFF; border-color: #1D4ED8;
 }
 
-body.mode-mobile .admin-form .form-grid,
-body.mode-mobile .admin-read-grid {
+body.mode-mobile .ed-fields-body,
+body.mode-mobile .dyn-grid {
   grid-template-columns: 1fr;
 }

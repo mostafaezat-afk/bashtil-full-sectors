@@ -3,7 +3,6 @@
   const STORAGE_KEY = "bashtil_1km_data_v1";
   const PIN_KEY = "bashtil_corridors_pin_v1";
   const DEFAULT_PIN = "111222";
-  const SVG_NS = "http://www.w3.org/2000/svg";
 
   const PRESETS = {
     waste: {
@@ -87,7 +86,8 @@
     selectedSectorId: null,
     selectedStreetId: null,
     railFilter: "all",
-    showStreetNames: true,
+    showStreetNames: false, // Default OFF so native OpenStreetMap street names stay 100% unobstructed
+    currentBasemap: "osm",
     isAdmin: false,
     pendingAuthAction: null,
     store: {
@@ -99,16 +99,54 @@
     },
     draftSchema: null,
     editTarget: null,
-    viewBox: { x: -880, y: -860, w: 1720, h: 1670 },
-    isPanning: false,
-    panStart: null,
-    movedDuringDrag: false,
   };
 
   const $ = (id) => document.getElementById(id);
-  const svg = $("mapSvg");
+  const mapStage = $("mapStage");
   const tooltip = $("mapTooltip");
 
+  // --- Leaflet Map & Tile Layers ---
+  const map = L.map("leafletMap", {
+    center: DATA.center_ll,
+    zoom: 15,
+    minZoom: 13,
+    maxZoom: 20,
+    zoomControl: false,
+    doubleClickZoom: false, // Reserved for fast double-click Admin Login -> Data Entry
+    attributionControl: true,
+  });
+
+  const BASEMAPS = {
+    osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxNativeZoom: 19,
+      maxZoom: 20,
+      attribution: "&copy; OpenStreetMap contributors",
+    }),
+    sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}", {
+      maxNativeZoom: 19,
+      maxZoom: 20,
+      attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
+    }),
+    hot: L.tileLayer("https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", {
+      maxNativeZoom: 19,
+      maxZoom: 20,
+      attribution: "&copy; OpenStreetMap contributors, HOT style",
+    }),
+  };
+  BASEMAPS.osm.addTo(map);
+
+  const overviewLayer = L.layerGroup().addTo(map);
+  const activeSectorLayer = L.layerGroup().addTo(map);
+
+  function setBasemap(key) {
+    if (!BASEMAPS[key] || state.currentBasemap === key) return;
+    map.removeLayer(BASEMAPS[state.currentBasemap]);
+    BASEMAPS[key].addTo(map);
+    state.currentBasemap = key;
+    document.querySelectorAll(".bm-btn").forEach((b) => b.classList.toggle("active", b.dataset.bm === key));
+  }
+
+  // --- Units Computation ---
   function getStreetUnits(st) {
     const rec = state.store.streets[st.id] || {};
     const actual = Number(rec.actual_units);
@@ -128,6 +166,7 @@
     return { count: total, hasActual: anyActual };
   }
 
+  // --- Store & Persistence ---
   async function loadStore() {
     try {
       const r = await fetch("./admin_data.json?v=" + Date.now(), { cache: "no-store" });
@@ -189,7 +228,7 @@
       const pRes = await fetch(apiUrl, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token.trim()}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "تحديث بيانات وإعدادات قطاعات بشتيل (2 كم)", content: b64, sha }),
+        body: JSON.stringify({ message: "تحديث بيانات وإعدادات قطاعات بشتيل (1 كم - OpenStreetMap)", content: b64, sha }),
       });
       if (pRes.ok) showToast("تم النشر على GitHub بنجاح! سيظهر التحديث للجميع خلال دقيقة ✅");
       else {
@@ -200,6 +239,7 @@
     } catch (e) { alert("خطأ في الاتصال بـ GitHub: " + e.message); }
   }
 
+  // --- Dynamic Fields Visibility ---
   function getVisibleTabs(scope, includePrivate = false) {
     return (state.store.schema || []).filter((tab) => {
       if (!includePrivate && !tab.public) return false;
@@ -244,6 +284,14 @@
     return escapeHtml(s);
   }
 
+  function badgeChipHtml(st) {
+    if (!st.note_badge) return "";
+    if (st.name_source === "ArcGIS") return `<span class="st-chip badge-arcgis">🗺️ ${escapeHtml(st.note_badge)}</span>`;
+    if (st.name_source === "topological") return `<span class="st-chip badge-topo">🔗 ${escapeHtml(st.note_badge)}</span>`;
+    return `<span class="st-chip badge-note">⭐ ${escapeHtml(st.note_badge)}</span>`;
+  }
+
+  // --- Smart Single / Double Tap Handler ---
   let lastTapKey = null, lastTapTime = 0, singleTapTimer = null;
   function handleSmartTap(key, onSingle, onDouble) {
     const now = Date.now();
@@ -251,7 +299,7 @@
       clearTimeout(singleTapTimer); lastTapKey = null; lastTapTime = 0; onDouble();
     } else {
       lastTapKey = key; lastTapTime = now; clearTimeout(singleTapTimer);
-      singleTapTimer = setTimeout(() => { lastTapKey = null; onSingle(); }, 280);
+      singleTapTimer = setTimeout(() => { lastTapKey = null; onSingle(); }, 270);
     }
   }
 
@@ -268,240 +316,230 @@
   function escapeHtml(str) { return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
   function showToast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._timer); t._timer = setTimeout(() => t.classList.add("hidden"), 2900); }
 
-  function el(tag, attrs = {}, parent = null) {
-    const node = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    if (parent) parent.appendChild(node);
-    return node;
+  function showTooltip(origEvt, htmlStr) {
+    if (!origEvt) return;
+    const r = mapStage.getBoundingClientRect();
+    const cx = origEvt.clientX ?? (origEvt.touches && origEvt.touches[0]?.clientX);
+    const cy = origEvt.clientY ?? (origEvt.touches && origEvt.touches[0]?.clientY);
+    if (cx === undefined || cy === undefined) return;
+    tooltip.innerHTML = htmlStr;
+    tooltip.classList.remove("hidden");
+    const left = Math.max(8, Math.min(cx - r.left + 14, r.width - 305));
+    const top = Math.max(8, Math.min(cy - r.top + 14, r.height - 125));
+    tooltip.style.left = left + "px";
+    tooltip.style.top = top + "px";
   }
-  function ptsAttr(pts) { return pts.map((p) => `${p[0]},${p[1]}`).join(" "); }
+  function hideTooltip() { tooltip.classList.add("hidden"); }
 
-  function pointAndAngle(pts, frac) {
-    if (!pts || !pts.length) return { x: 0, y: 0, ang: 0, pxLen: 0 };
-    if (pts.length === 1) return { x: pts[0][0], y: pts[0][1], ang: 0, pxLen: 0 };
+  function getMidpointLL(lines) {
+    if (!lines || !lines.length) return DATA.center_ll;
+    const main = lines.reduce((a, b) => (b.length > a.length ? b : a), lines[0]);
+    if (!main.length) return DATA.center_ll;
+    if (main.length === 1) return main[0];
     const dists = [0];
-    for (let i = 1; i < pts.length; i++) dists.push(dists[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const total = dists[dists.length - 1];
-    if (total === 0) return { x: pts[0][0], y: pts[0][1], ang: 0, pxLen: 0 };
-    const target = total * frac;
+    for (let i = 1; i < main.length; i++) {
+      dists.push(dists[i - 1] + Math.hypot(main[i][0] - main[i - 1][0], main[i][1] - main[i - 1][1]));
+    }
+    const half = dists[dists.length - 1] / 2;
     for (let i = 1; i < dists.length; i++) {
-      if (dists[i] >= target) {
+      if (dists[i] >= half) {
         const seg = dists[i] - dists[i - 1];
-        const t = seg > 0 ? (target - dists[i - 1]) / seg : 0;
-        const x = pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]);
-        const y = pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1]);
-        let ang = (Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]) * 180) / Math.PI;
-        if (ang > 90) ang -= 180; else if (ang <= -90) ang += 180;
-        if (ang > 72) ang -= 180;
-        return { x, y, ang, pxLen: total };
+        const t = seg > 0 ? (half - dists[i - 1]) / seg : 0;
+        return [
+          main[i - 1][0] + t * (main[i][0] - main[i - 1][0]),
+          main[i - 1][1] + t * (main[i][1] - main[i - 1][1]),
+        ];
       }
     }
-    return { x: pts[0][0], y: pts[0][1], ang: 0, pxLen: total };
+    return main[Math.floor(main.length / 2)];
   }
 
-  function shortLabel(name) {
-    let s = name.split("(")[0].trim();
-    if (s.startsWith("شارع ")) s = "ش. " + s.slice(5);
-    else if (s.startsWith("حارة ")) s = "ح. " + s.slice(5);
-    return s.length > 22 ? s.slice(0, 21) + "…" : s;
-  }
-
-  function applyViewBox() {
-    const vb = state.viewBox;
-    svg.setAttribute("viewBox", `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);
-    updateDynamicLabelScale();
-  }
-
-  function fitBBox(bbox, padRatio = 0.12, animate = true) {
-    const rect = svg.getBoundingClientRect();
-    const aspect = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : 1.3;
-    let [minX, minY, maxX, maxY] = bbox;
-    const dx = Math.max(maxX - minX, 90), dy = Math.max(maxY - minY, 90);
-    minX -= dx * padRatio; maxX += dx * padRatio;
-    minY -= dy * padRatio; maxY += dy * padRatio;
-    let w = maxX - minX, h = maxY - minY;
-    if (w / h > aspect) { const th = w / aspect; minY -= (th - h) / 2; h = th; }
-    else { const tw = h * aspect; minX -= (tw - w) / 2; w = tw; }
-    const target = { x: minX, y: minY, w, h };
-    if (!animate) { state.viewBox = target; applyViewBox(); return; }
-    const start = { ...state.viewBox }, t0 = performance.now();
-    function step(now) {
-      const p = Math.min(1, (now - t0) / 340), ease = 1 - Math.pow(1 - p, 3);
-      state.viewBox = { x: start.x + (target.x - start.x) * ease, y: start.y + (target.y - start.y) * ease, w: start.w + (target.w - start.w) * ease, h: start.h + (target.h - start.h) * ease };
-      applyViewBox();
-      if (p < 1) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
-  }
-
-  function updateDynamicLabelScale() {
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return;
-    const worldPerPx = state.viewBox.w / rect.width;
-    document.querySelectorAll("[data-fixed-scale]").forEach((g) => {
-      g.setAttribute("transform", `translate(${g.getAttribute("data-cx")},${g.getAttribute("data-cy")}) rotate(${g.getAttribute("data-rot") || "0"}) scale(${worldPerPx.toFixed(4)})`);
-    });
-  }
-
-  function renderBaseLayers() {
-    DATA.waterways.forEach((pts) => el("polyline", { points: ptsAttr(pts), fill: "none", stroke: "#60A5FA", "stroke-width": 8, opacity: 0.6 }, $("layerWater")));
-    DATA.bg_roads.forEach((r) => el("polyline", { points: ptsAttr(r.pts), fill: "none", stroke: "#94A3B8", "stroke-width": 8, "stroke-linecap": "round", opacity: 0.65 }, $("layerBgRoads")));
-    DATA.railways.forEach((pts) => {
-      el("polyline", { points: ptsAttr(pts), fill: "none", stroke: "#0F172A", "stroke-width": 7.5 }, $("layerRail"));
-      el("polyline", { points: ptsAttr(pts), fill: "none", stroke: "#FFFFFF", "stroke-width": 3.5, "stroke-dasharray": "10 9" }, $("layerRail"));
-    });
-    if (DATA.abbas_line && DATA.abbas_line.length >= 2) {
-      el("polyline", { points: ptsAttr(DATA.abbas_line), fill: "none", stroke: "#FFFFFF", "stroke-width": 11, "stroke-linecap": "round" }, $("layerAbbas"));
-      el("polyline", { points: ptsAttr(DATA.abbas_line), fill: "none", stroke: "#DC2626", "stroke-width": 6.5, "stroke-linecap": "round" }, $("layerAbbas"));
-    }
-    DATA.labels.forEach((lb) => {
-      const g = el("g", { "data-fixed-scale": "1", "data-cx": lb.xy[0], "data-cy": lb.xy[1], "data-rot": "0", "pointer-events": "none", class: "landmark-label" }, $("layerLabels"));
-      const w = Math.max(128, lb.text.length * 6.8 + 24);
-      el("rect", { x: -w/2, y: -12, width: w, height: 24, rx: 12, fill: lb.bg, stroke: "#FFFFFF", "stroke-width": 1.8, filter: "url(#pillShadow)" }, g);
-      const t = el("text", { x: 0, y: 4, "text-anchor": "middle", "font-family": "Segoe UI, Tahoma", "font-size": 11, "font-weight": 800, fill: "#FFFFFF" }, g);
-      t.textContent = lb.text;
-    });
-  }
-
+  // --- Interactive Map Rendering (Overview vs Active-Sector Spotlight) ---
   function renderInteractiveMapLayers() {
-    const layerPolys = $("layerSectorPolys"), layerStreets = $("layerSectorStreets"), layerBorders = $("layerSectorBorders"), layerPills = $("layerStreetPills");
-    layerPolys.innerHTML = ""; layerStreets.innerHTML = ""; layerBorders.innerHTML = ""; layerPills.innerHTML = "";
+    overviewLayer.clearLayers();
+    activeSectorLayer.clearLayers();
+    hideTooltip();
 
     const selSec = DATA.sectors.find((s) => s.id === state.selectedSectorId);
-    document.querySelectorAll(".landmark-label").forEach((n) => { n.style.opacity = selSec ? "0.2" : "0.95"; });
-
-    DATA.sectors.forEach((sec) => {
-      const isSelected = selSec && selSec.id === sec.id;
-      const inFilt = state.railFilter === "all" || sec.rail_side === state.railFilter;
-      const dimmed = selSec ? !isSelected : !inFilt;
-
-      const fillPoly = el("polygon", { points: ptsAttr(sec.poly), fill: sec.accent, "fill-opacity": isSelected ? 0.10 : (dimmed ? 0.02 : 0.16), stroke: "none", class: "sector-hull" }, layerPolys);
-      el("polygon", {
-        points: ptsAttr(sec.poly), fill: "none",
-        stroke: isSelected ? sec.accent : "#1E293B",
-        "stroke-width": isSelected ? 4.5 : (dimmed ? 0.8 : 2.2),
-        "stroke-dasharray": isSelected ? "12 6" : "none",
-        "stroke-linejoin": "miter", opacity: dimmed ? 0.35 : 0.92, "pointer-events": "none",
-      }, layerBorders);
-
-      fillPoly.addEventListener("click", (e) => {
-        e.stopPropagation(); if (state.movedDuringDrag) return;
-        handleSmartTap(
-          "sec_" + sec.id,
-          () => selectSector(sec.id),
-          () => requireAdminThen(() => openEditModal("sector", sec.id, sec.title, `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع`), `أدخل الرقم السري لتعديل بيانات ${sec.title}:`)
-        );
-      });
-      fillPoly.addEventListener("mousemove", (e) => {
-        if (!isSelected) {
-          const u = getSectorTotalUnits(sec), kv = buildPublicTooltipLines("sector", sec.id);
-          showTooltip(e, `<strong>${escapeHtml(sec.title)}</strong><br/>📏 ${(sec.total_length_m/1000).toFixed(2)} كم • 🛣️ ${sec.streets.length} شارع وحارة<br/>🏢 ${u.hasActual ? "" : "~"}${u.count.toLocaleString("en")} وحدة${kv ? `<div class="tt-kv">${kv}</div>` : ""}`);
-        }
-      });
-      fillPoly.addEventListener("mouseleave", hideTooltip);
-    });
-
-    DATA.sectors.forEach((sec) => {
-      const isSelected = selSec && selSec.id === sec.id;
-      const inFilt = state.railFilter === "all" || sec.rail_side === state.railFilter;
-      const dimmed = selSec ? !isSelected : !inFilt;
-
-      sec.streets.forEach((st) => {
-        const isStSel = state.selectedStreetId === st.id;
-        const col = isSelected ? st.color : sec.accent;
-        const sw = isSelected ? (isStSel ? 8.2 : 4.6) : (dimmed ? 1.1 : 2.1);
-        const op = dimmed ? 0.22 : 0.94;
-
-        st.lines.forEach((line) => {
-          if (isSelected) el("polyline", { points: ptsAttr(line), fill: "none", stroke: "#FFFFFF", "stroke-width": isStSel ? 12 : 7.8, "stroke-linecap": "round" }, layerStreets);
-          const pl = el("polyline", { points: ptsAttr(line), fill: "none", stroke: col, "stroke-width": sw, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: op, class: isStSel ? "street-hit street-pulse" : "street-hit" }, layerStreets);
-
-          pl.addEventListener("click", (e) => {
-            e.stopPropagation(); if (state.movedDuringDrag) return;
-            if (!isSelected) { selectSector(sec.id, st.id); return; }
-            const u = getStreetUnits(st);
-            handleSmartTap(
-              "st_" + st.id,
-              () => { selectStreet(st.id); openInfoCard("street", st.id, st.name, `${sec.title} • ${sec.rail_side_label}`, { length_m: st.length_m, units: u, split: st.split_range }); },
-              () => { selectStreet(st.id); requireAdminThen(() => openEditModal("street", st.id, st.name, `${sec.title} • الطول ${st.length_m} م • ~${u.count} وحدة`), `أدخل الرقم السري لإدخال بيانات «${st.name}»:`); }
-            );
-          });
-          pl.addEventListener("mousemove", (e) => {
-            const u = getStreetUnits(st), kv = buildPublicTooltipLines("street", st.id);
-            showTooltip(e, `<strong>${st.idx}. ${escapeHtml(st.name)}</strong><br/>${escapeHtml(sec.short_title)} • 📏 ${st.length_m} م • 🏢 ${u.isActual ? "" : "~"}${u.count} وحدة${kv ? `<div class="tt-kv">${kv}</div>` : `<div class="tt-kv" style="color:#94A3B8">ضغطة للتفاصيل • ضغطتين لإدخال البيانات</div>`}`);
-          });
-          pl.addEventListener("mouseleave", hideTooltip);
-        });
-      });
-    });
+    $("btnBackOverviewMap").classList.toggle("hidden", !selSec);
 
     if (!selSec) {
+      // OVERVIEW MODE: non-overlapping organic Voronoi polygons + compact badges over live OpenStreetMap
       DATA.sectors.forEach((sec) => {
-        if (state.railFilter !== "all" && sec.rail_side !== state.railFilter) return;
-        const g = el("g", { "data-fixed-scale": "1", "data-cx": sec.center[0], "data-cy": sec.center[1], "data-rot": "0", class: "sector-badge-g" }, layerPills);
-        const w = sec.num >= 100 ? 36 : 32;
-        el("rect", { x: -w/2, y: -9.5, width: w, height: 19, rx: 9.5, fill: sec.accent, stroke: "#FFFFFF", "stroke-width": 1.6, filter: "url(#pillShadow)" }, g);
-        const t = el("text", { x: 0, y: 3.3, "text-anchor": "middle", "font-family": "Segoe UI, Tahoma", "font-size": 9.8, "font-weight": 900, fill: "#FFFFFF" }, g);
-        t.textContent = "ق" + sec.num;
-        g.addEventListener("click", (e) => { e.stopPropagation(); selectSector(sec.id); });
-        g.addEventListener("mousemove", (e) => {
+        const inFilt = state.railFilter === "all" || sec.rail_side === state.railFilter;
+        const poly = L.polygon(sec.poly, {
+          color: inFilt ? "#0F172A" : "#94A3B8",
+          weight: inFilt ? 1.8 : 0.7,
+          opacity: inFilt ? 0.84 : 0.2,
+          fillColor: sec.accent,
+          fillOpacity: inFilt ? 0.14 : 0.02,
+          interactive: inFilt,
+        }).addTo(overviewLayer);
+
+        if (!inFilt) return;
+
+        poly.on("mouseover", () => { poly.setStyle({ fillOpacity: 0.30, weight: 2.8, color: sec.accent }); });
+        poly.on("mouseout", () => { poly.setStyle({ fillOpacity: 0.14, weight: 1.8, color: "#0F172A" }); hideTooltip(); });
+        poly.on("mousemove", (e) => {
           const u = getSectorTotalUnits(sec), kv = buildPublicTooltipLines("sector", sec.id);
-          showTooltip(e, `<strong>${escapeHtml(sec.title)}</strong><br/>📏 ${(sec.total_length_m/1000).toFixed(2)} كم • 🛣️ ${sec.streets.length} شارع • 🏢 ~${u.count.toLocaleString("en")} وحدة${kv ? `<div class="tt-kv">${kv}</div>` : ""}`);
+          showTooltip(e.originalEvent, `<strong>${escapeHtml(sec.title)}</strong><br/>📏 ${(sec.total_length_m/1000).toFixed(2)} كم • 🛣️ ${sec.streets.length} شارع وحارة<br/>🏢 ${u.hasActual ? "" : "~"}${u.count.toLocaleString("en")} وحدة<br/>🚛 ${escapeHtml(sec.equip_plan)}${kv ? `<div class="tt-kv">${kv}</div>` : `<div class="tt-kv" style="color:#93C5FD">اضغط لتنشيط القطاع فقط • ضغطتين لتعديل بياناته</div>`}`);
         });
-        g.addEventListener("mouseleave", hideTooltip);
+        poly.on("click", (e) => {
+          L.DomEvent.stopPropagation(e);
+          handleSmartTap(
+            "sec_" + sec.id,
+            () => selectSector(sec.id),
+            () => requireAdminThen(() => openEditModal("sector", sec.id, sec.title, `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع`), `أدخل الرقم السري لتعديل بيانات ${sec.title}:`)
+          );
+        });
+
+        const badgeIcon = L.divIcon({
+          className: "",
+          html: `<div class="lf-sector-badge" style="background:${sec.accent}">ق${sec.num}</div>`,
+          iconSize: [34, 20],
+          iconAnchor: [17, 10],
+        });
+        const mk = L.marker(sec.center, { icon: badgeIcon }).addTo(overviewLayer);
+        mk.on("mousemove", (e) => {
+          const u = getSectorTotalUnits(sec), kv = buildPublicTooltipLines("sector", sec.id);
+          showTooltip(e.originalEvent, `<strong>${escapeHtml(sec.title)}</strong><br/>📏 ${(sec.total_length_m/1000).toFixed(2)} كم • 🛣️ ${sec.streets.length} شارع • 🏢 ~${u.count.toLocaleString("en")} وحدة<br/>🚛 ${escapeHtml(sec.equip_plan)}${kv ? `<div class="tt-kv">${kv}</div>` : ""}`);
+        });
+        mk.on("mouseout", hideTooltip);
+        mk.on("click", (e) => {
+          L.DomEvent.stopPropagation(e);
+          handleSmartTap(
+            "sec_" + sec.id,
+            () => selectSector(sec.id),
+            () => requireAdminThen(() => openEditModal("sector", sec.id, sec.title, `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع`), `أدخل الرقم السري لتعديل بيانات ${sec.title}:`)
+          );
+        });
       });
-    } else {
-      const stagger = [0.50, 0.34, 0.66, 0.42, 0.58, 0.28, 0.72, 0.46, 0.54], placed = [];
-      selSec.streets.forEach((st, i) => {
-        const mainLine = st.lines.reduce((a, b) => (b.length > a.length ? b : a), st.lines[0]);
-        const fracs = [stagger[i % stagger.length], 0.5, 0.32, 0.68, 0.24, 0.76];
-        let best = pointAndAngle(mainLine, fracs[0]), bestD = -1;
-        for (const f of fracs) {
-          const cand = pointAndAngle(mainLine, f);
-          if (!placed.length) { best = cand; break; }
-          const md = Math.min(...placed.map((p) => Math.hypot(cand.x - p.x, cand.y - p.y)));
-          if (md > bestD) { bestD = md; best = cand; }
-          if (md > 38) { best = cand; break; }
-        }
-        placed.push(best);
-        const isStSel = state.selectedStreetId === st.id, rot = best.pxLen < 42 ? 0 : best.ang;
-        const g = el("g", { "data-fixed-scale": "1", "data-cx": best.x.toFixed(1), "data-cy": best.y.toFixed(1), "data-rot": state.showStreetNames ? rot.toFixed(1) : "0", class: "sector-badge-g" }, layerPills);
-        const hasData = Object.values(getRecord("street", st.id)).some((v) => v && String(v).trim());
-        const u = getStreetUnits(st);
+      return;
+    }
 
-        if (state.showStreetNames) {
-          const lbl = shortLabel(st.name);
-          const pw = Math.max(74, Math.min(176, Math.round(lbl.length * 6.6 + 36))), ph = 22, hw = pw / 2, hh = ph / 2, ncx = hw - 11, txtCx = (-hw + 5 + (ncx - 10)) / 2;
-          el("rect", { x: -hw, y: -hh, width: pw, height: ph, rx: 11, fill: isStSel ? st.color : "#FFFFFF", "fill-opacity": 0.96, stroke: isStSel ? "#0F172A" : st.color, "stroke-width": isStSel ? 2.5 : 1.9, filter: "url(#pillShadow)" }, g);
-          el("circle", { cx: ncx, cy: 0, r: 8.8, fill: isStSel ? "#FFFFFF" : st.color }, g);
-          const tn = el("text", { x: ncx, y: 3.4, "text-anchor": "middle", "font-family": "Segoe UI, Tahoma", "font-size": 10.2, "font-weight": 900, fill: isStSel ? st.color : "#FFFFFF" }, g);
-          tn.textContent = st.idx;
-          const ts = el("text", { x: txtCx.toFixed(1), y: 3.4, "text-anchor": "middle", "font-family": "Segoe UI, Tahoma", "font-size": 9.8, "font-weight": 800, fill: isStSel ? "#FFFFFF" : "#0F172A" }, g);
-          ts.textContent = hasData ? "● " + lbl : lbl;
-        } else {
-          el("circle", { cx: 0, cy: 0, r: isStSel ? 14 : 11.5, fill: st.color, stroke: "#FFFFFF", "stroke-width": 2, filter: "url(#pillShadow)" }, g);
-          const tn = el("text", { x: 0, y: 3.8, "text-anchor": "middle", "font-family": "Segoe UI, Tahoma", "font-size": 11, "font-weight": 900, fill: "#FFFFFF" }, g);
-          tn.textContent = st.idx;
-        }
+    // ACTIVE SECTOR MODE: Spotlight Mask dims all other sectors; ONLY the chosen sector is active!
+    const worldRing = [[-90, -180], [-90, 180], [90, 180], [90, -180]];
+    L.polygon([worldRing, selSec.poly], {
+      stroke: false,
+      fillColor: "#0F172A",
+      fillOpacity: 0.56,
+      interactive: false,
+    }).addTo(activeSectorLayer);
 
-        g.addEventListener("click", (e) => {
-          e.stopPropagation();
+    // Active sector crisp glowing boundary
+    L.polygon(selSec.poly, {
+      color: selSec.accent,
+      weight: 3.6,
+      dashArray: "10 6",
+      fillColor: selSec.accent,
+      fillOpacity: 0.04,
+      interactive: false,
+    }).addTo(activeSectorLayer);
+
+    // Draw ONLY the active sector's streets
+    selSec.streets.forEach((st) => {
+      const isStSel = state.selectedStreetId === st.id;
+      const u = getStreetUnits(st);
+      const hasData = Object.values(getRecord("street", st.id)).some((v) => v && String(v).trim());
+      const visibleLines = [];
+
+      st.lines.forEach((line) => {
+        if (isStSel) {
+          L.polyline(line, {
+            color: "#FFFFFF",
+            weight: 11,
+            opacity: 0.72,
+            lineCap: "round",
+            lineJoin: "round",
+            interactive: false,
+          }).addTo(activeSectorLayer);
+        }
+        const vis = L.polyline(line, {
+          color: st.color,
+          weight: isStSel ? 6.2 : 4.0,
+          opacity: isStSel ? 0.96 : 0.76,
+          lineCap: "round",
+          lineJoin: "round",
+          interactive: false,
+        }).addTo(activeSectorLayer);
+        visibleLines.push(vis);
+
+        // Wide invisible hit-target so mobile tapping narrow alleys is effortless
+        const hit = L.polyline(line, {
+          color: st.color,
+          weight: 16,
+          opacity: 0.001,
+          interactive: true,
+        }).addTo(activeSectorLayer);
+
+        hit.on("mouseover", () => {
+          visibleLines.forEach((l) => l.setStyle({ weight: isStSel ? 7.5 : 6.0, opacity: 1.0 }));
+        });
+        hit.on("mouseout", () => {
+          visibleLines.forEach((l) => l.setStyle({ weight: isStSel ? 6.2 : 4.0, opacity: isStSel ? 0.96 : 0.76 }));
+          hideTooltip();
+        });
+        hit.on("mousemove", (e) => {
+          const kv = buildPublicTooltipLines("street", st.id);
+          const badgeTxt = st.note_badge ? ` <span style="color:#FDE047">[${escapeHtml(st.note_badge)}]</span>` : "";
+          showTooltip(e.originalEvent, `<strong>${st.idx}. ${escapeHtml(st.name)}</strong>${badgeTxt}<br/>📏 ${st.length_m} م • 🏢 ${u.isActual ? "" : "~"}${u.count} وحدة • ${escapeHtml(st.equip)}${kv ? `<div class="tt-kv">${kv}</div>` : `<div class="tt-kv" style="color:#93C5FD">ضغطة للتفاصيل • ضغطتين لإدخال البيانات</div>`}`);
+        });
+        hit.on("click", (e) => {
+          L.DomEvent.stopPropagation(e);
           handleSmartTap(
             "st_" + st.id,
-            () => { selectStreet(st.id); openInfoCard("street", st.id, st.name, `${selSec.title} • ${selSec.rail_side_label}`, { length_m: st.length_m, units: u, split: st.split_range }); },
+            () => { selectStreet(st.id); openInfoCard("street", st.id, st.name, `${selSec.title} • ${selSec.rail_side_label}`, { length_m: st.length_m, units: u, split: st.split_range, equip: st.equip, badge: st.note_badge, source: st.name_source }); },
             () => { selectStreet(st.id); requireAdminThen(() => openEditModal("street", st.id, st.name, `${selSec.title} • الطول ${st.length_m} م • ~${u.count} وحدة`), `أدخل الرقم السري لإدخال بيانات «${st.name}»:`); }
           );
         });
-        g.addEventListener("mousemove", (e) => {
-          const kv = buildPublicTooltipLines("street", st.id);
-          showTooltip(e, `<strong>${st.idx}. ${escapeHtml(st.name)}</strong><br/>📏 ${st.length_m} م • 🏢 ${u.isActual ? "" : "~"}${u.count} وحدة${kv ? `<div class="tt-kv">${kv}</div>` : ""}`);
-        });
-        g.addEventListener("mouseleave", hideTooltip);
       });
+
+      // Midpoint street marker: compact number pin by default (keeps native OSM names unobstructed!) OR exact OSM name pill if 🏷️ toggled ON
+      const mid = getMidpointLL(st.lines);
+      const iconHtml = state.showStreetNames
+        ? `<div class="lf-st-pill ${isStSel ? "selected" : ""}" style="border-color:${st.color}"><span class="lf-st-pill-num" style="background:${st.color}">${st.idx}</span><span>${hasData ? "● " : ""}${escapeHtml(st.name)}</span></div>`
+        : `<div class="lf-st-pin ${isStSel ? "selected" : ""} ${hasData ? "has-data" : ""}" style="background:${st.color}">${st.idx}</div>`;
+
+      const stIcon = L.divIcon({
+        className: "",
+        html: iconHtml,
+        iconSize: state.showStreetNames ? null : [24, 24],
+        iconAnchor: state.showStreetNames ? [14, 12] : [12, 12],
+      });
+      const smk = L.marker(mid, { icon: stIcon, zIndexOffset: isStSel ? 500 : 100 }).addTo(activeSectorLayer);
+      smk.on("mousemove", (e) => {
+        const kv = buildPublicTooltipLines("street", st.id);
+        const badgeTxt = st.note_badge ? ` <span style="color:#FDE047">[${escapeHtml(st.note_badge)}]</span>` : "";
+        showTooltip(e.originalEvent, `<strong>${st.idx}. ${escapeHtml(st.name)}</strong>${badgeTxt}<br/>📏 ${st.length_m} م • 🏢 ${u.isActual ? "" : "~"}${u.count} وحدة • ${escapeHtml(st.equip)}${kv ? `<div class="tt-kv">${kv}</div>` : ""}`);
+      });
+      smk.on("mouseout", hideTooltip);
+      smk.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        handleSmartTap(
+          "st_" + st.id,
+          () => { selectStreet(st.id); openInfoCard("street", st.id, st.name, `${selSec.title} • ${selSec.rail_side_label}`, { length_m: st.length_m, units: u, split: st.split_range, equip: st.equip, badge: st.note_badge, source: st.name_source }); },
+          () => { selectStreet(st.id); requireAdminThen(() => openEditModal("street", st.id, st.name, `${selSec.title} • الطول ${st.length_m} م • ~${u.count} وحدة`), `أدخل الرقم السري لإدخال بيانات «${st.name}»:`); }
+        );
+      });
+    });
+
+    // Suggested Collection Transfer Hub Pin
+    if (selSec.hub_ll && selSec.hub_ll.length === 2) {
+      const hubIcon = L.divIcon({
+        className: "",
+        html: `<div class="lf-hub-pin">📍 نقطة تجميع</div>`,
+        iconSize: [96, 24],
+        iconAnchor: [48, 12],
+      });
+      const hmk = L.marker(selSec.hub_ll, { icon: hubIcon, zIndexOffset: 650 }).addTo(activeSectorLayer);
+      hmk.on("mousemove", (e) => {
+        showTooltip(e.originalEvent, `<strong>📍 نقطة التجميع المقترحة (${escapeHtml(selSec.short_title)})</strong><br/>على شارع: ${escapeHtml(selSec.hub_street)}<br/>خطة المعدات: ${escapeHtml(selSec.equip_plan)}`);
+      });
+      hmk.on("mouseout", hideTooltip);
     }
-    updateDynamicLabelScale();
   }
 
+  // --- Sidebar Lists ---
   function renderSectorsList() {
     $("kpiActivityText").textContent = state.store.activityName;
     const list = $("sectorsList"); list.innerHTML = "";
@@ -525,6 +563,7 @@
             <span class="cor-tag ${sec.rail_side}">${sec.rail_side === "right_rail" ? "يمين السكة" : "شمال السكة"}</span>
           </div>
           <div class="sc-sub">📏 ${(sec.total_length_m/1000).toFixed(2)} كم (${sec.total_length_m} م) • 🛣️ ${sec.streets.length} شارع • 🏢 ${u.hasActual ? "" : "~"}${u.count.toLocaleString("en")} وحدة</div>
+          <div class="sc-equip">🚛 ${escapeHtml(sec.equip_plan)}</div>
           ${firstPub ? `<div class="sc-pub-preview">📌 ${escapeHtml(firstPub.label)}: ${escapeHtml(rec[firstPub.id])}</div>` : ""}
         </div>`;
       card.addEventListener("click", () => {
@@ -545,8 +584,10 @@
 
     $("detailHeader").style.background = `linear-gradient(135deg, ${sec.accent}, #0F172A)`;
     $("detailBadge").textContent = sec.short_title;
+    $("detailEquipPill").textContent = "🚛 " + sec.equip_plan;
     $("detailSubtitle").textContent = sec.subtitle;
-    $("detailRailSide").textContent = `${sec.rail_side_label} • حدود متلاصقة بدون تداخل`;
+    $("detailRailSide").textContent = `${sec.rail_side_label} • حدود طبيعية غير متداخلة`;
+    $("detailHubLine").textContent = `📍 نقطة التجميع المقترحة: ${sec.hub_street}`;
     $("detailLength").textContent = `${(sec.total_length_m / 1000).toFixed(2)} كم`;
     $("detailStreetCount").textContent = sec.streets.length;
     $("detailUnitsCount").textContent = `${secU.hasActual ? "" : "~"}${secU.count.toLocaleString("en")}`;
@@ -561,7 +602,11 @@
     const stList = $("detailStreetsList"); stList.innerHTML = "";
     sec.streets.forEach((st) => {
       const u = getStreetUnits(st), rec = getRecord("street", st.id);
-      const chips = [`<span class="st-chip units">🏢 ${u.isActual ? "فعلي: " : "تقديري: "}${u.count} وحدة</span>`];
+      const chips = [
+        `<span class="st-chip units">🏢 ${u.isActual ? "فعلي: " : "تقديري: "}${u.count} وحدة</span>`,
+        `<span class="st-chip equip">${escapeHtml(st.equip)}</span>`,
+      ];
+      if (st.note_badge) chips.push(badgeChipHtml(st));
       if (st.is_split && st.split_range) chips.push(`<span class="st-chip split">✂️ ${escapeHtml(st.split_range)}</span>`);
       for (const tab of getVisibleTabs("street", state.isAdmin)) {
         for (const f of getVisibleFields(tab, "street", state.isAdmin)) {
@@ -575,14 +620,19 @@
       item.innerHTML = `
         <div class="st-badge" style="background:${st.color}">${st.idx}</div>
         <div class="st-content">
-          <div class="st-name">${escapeHtml(st.name)}</div>
+          <div class="st-name"><span>${escapeHtml(st.name)}</span></div>
           <div class="st-sub">📏 الطول داخل القطاع: ${st.length_m} م</div>
-          <div class="st-chips">${chips.slice(0, 4).join("")}</div>
+          <div class="st-chips">${chips.slice(0, 5).join("")}</div>
         </div>`;
       item.addEventListener("click", () => {
         handleSmartTap(
           "row_" + st.id,
-          () => { selectStreet(st.id); openInfoCard("street", st.id, st.name, `${sec.title} • ${sec.rail_side_label}`, { length_m: st.length_m, units: u, split: st.split_range }); },
+          () => {
+            selectStreet(st.id);
+            const mid = getMidpointLL(st.lines);
+            map.panTo(mid, { animate: true });
+            openInfoCard("street", st.id, st.name, `${sec.title} • ${sec.rail_side_label}`, { length_m: st.length_m, units: u, split: st.split_range, equip: st.equip, badge: st.note_badge, source: st.name_source });
+          },
           () => { selectStreet(st.id); requireAdminThen(() => openEditModal("street", st.id, st.name, `${sec.title} • الطول ${st.length_m} م • ~${u.count} وحدة`), `أدخل الرقم السري لإدخال بيانات «${st.name}»:`); }
         );
       });
@@ -606,6 +656,7 @@
     if (!anyFilled) container.innerHTML = `<div class="empty-box">لا توجد بيانات مسجلة مسموح بعرضها حتى الآن.<br/>اضغط مرتين بسرعة أو اضغط «تعديل البيانات» للإضافة.</div>`;
   }
 
+  // --- Info Card Modal ---
   let activeInfoContext = null;
   function openInfoCard(kind, id, title, sub, metrics = null) {
     activeInfoContext = { kind, id, title, sub };
@@ -615,10 +666,13 @@
 
     const mBox = $("icMetrics");
     if (metrics) {
+      const srcLabel = metrics.source === "ArcGIS" ? "ArcGIS/HERE" : (metrics.source === "topological" ? "مسمى بالشارع الأم" : "OpenStreetMap");
       mBox.innerHTML = `
         <div class="ic-metric"><b>${metrics.length_m} متر</b><span>الطول داخل القطاع</span></div>
         <div class="ic-metric"><b>${metrics.units.isActual ? "" : "~"}${metrics.units.count} وحدة</b><span>${metrics.units.isActual ? "عدد الوحدات الفعلي" : "عدد الوحدات (تقديري)"}</span></div>
-        ${metrics.split ? `<div class="ic-metric"><b>${escapeHtml(metrics.split)}</b><span>نطاق التقسيم على الحدود</span></div>` : ""}`;
+        ${metrics.equip ? `<div class="ic-metric"><b>${escapeHtml(metrics.equip)}</b><span>المعدة المقترحة</span></div>` : ""}
+        ${metrics.badge ? `<div class="ic-metric"><b>${escapeHtml(metrics.badge)}</b><span>تمييز / مصدر الاسم (${srcLabel})</span></div>` : `<div class="ic-metric"><b>${srcLabel}</b><span>مصدر الاسم</span></div>`}
+        ${metrics.split ? `<div class="ic-metric"><b>${escapeHtml(metrics.split)}</b><span>نطاق الشارع الطويل</span></div>` : ""}`;
       mBox.classList.remove("hidden");
     } else mBox.classList.add("hidden");
 
@@ -641,6 +695,7 @@
     $("infoCardModal").classList.remove("hidden");
   }
 
+  // --- Dynamic Edit Modal ---
   function openEditModal(kind, id, title, sub) {
     state.editTarget = { kind, id, title, sub };
     $("edBadge").textContent = kind === "street" ? "✏️ إدخال بيانات الشارع" : "✏️ إدخال بيانات القطاع";
@@ -676,6 +731,7 @@
     $("editDataModal").classList.remove("hidden");
   }
 
+  // --- Settings Studio ---
   function openSettingsStudio() {
     state.draftSchema = JSON.parse(JSON.stringify(state.store.schema));
     $("setActivityName").value = state.store.activityName || "";
@@ -738,89 +794,138 @@
     list.querySelectorAll("[data-del-field]").forEach((b) => b.addEventListener("click", () => { const [t, f] = b.dataset.delField.split(":").map(Number); state.draftSchema[t].fields.splice(f, 1); renderSettingsTabs(); }));
   }
 
+  // --- Clean Vector + Street Directory PNG Export (CORS-safe) ---
   function exportCurrentSectorPng() {
     const sec = DATA.sectors.find((s) => s.id === state.selectedSectorId);
     if (!sec) return;
     const u = getSectorTotalUnits(sec);
-    const clone = svg.cloneNode(true);
-    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    const rect = svg.getBoundingClientRect();
-    const w = Math.max(1200, Math.round(rect.width * 1.6)), h = Math.max(820, Math.round(rect.height * 1.6));
-    clone.setAttribute("width", w); clone.setAttribute("height", h);
-    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml;charset=utf-8" }));
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h + 68;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, canvas.width, 68);
-      ctx.fillStyle = "#FFFFFF"; ctx.font = "bold 23px Segoe UI, Tahoma"; ctx.textAlign = "right";
-      ctx.fillText(`${sec.title} | ${(sec.total_length_m/1000).toFixed(2)} كم | ${sec.streets.length} شارع وحارة | ~${u.count.toLocaleString("en")} وحدة`, canvas.width - 24, 42);
-      ctx.fillStyle = "#F6F4EE"; ctx.fillRect(0, 68, w, h);
-      ctx.drawImage(img, 0, 68, w, h); URL.revokeObjectURL(url);
-      canvas.toBlob((pngBlob) => { downloadBlob(pngBlob, `${sec.short_title.replace(/\s+/g, "_")}.png`); showToast("تم حفظ صورة القطاع PNG ✅"); }, "image/png");
-    };
-    img.src = url;
+    const W = 1480, H = 960, headH = 88, sideW = 430;
+    const mapX = 24, mapY = headH + 20, mapW = W - sideW - 48, mapH = H - headH - 44;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#F8FAFC"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, W, headH);
+    ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "right";
+    ctx.font = "bold 25px Segoe UI, Tahoma";
+    ctx.fillText(`${sec.title}  |  ${(sec.total_length_m/1000).toFixed(2)} كم  |  ${sec.streets.length} شارع وحارة  |  ~${u.count.toLocaleString("en")} وحدة`, W - 26, 38);
+    ctx.font = "600 15px Segoe UI, Tahoma"; ctx.fillStyle = "#CBD5E1";
+    ctx.fillText(`${sec.rail_side_label}   •   المعدة: ${sec.equip_plan}   •   نقطة التجميع: ${sec.hub_street}`, W - 26, 68);
+
+    // Map box
+    ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 2;
+    ctx.fillRect(mapX, mapY, mapW, mapH); ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+    const [[minLat, minLon], [maxLat, maxLon]] = sec.bounds;
+    const cosLat = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
+    const spanX = Math.max(0.0005, (maxLon - minLon) * cosLat);
+    const spanY = Math.max(0.0005, maxLat - minLat);
+    const pad = 42;
+    const scale = Math.min((mapW - pad * 2) / spanX, (mapH - pad * 2) / spanY);
+    const offX = mapX + (mapW - spanX * scale) / 2;
+    const offY = mapY + (mapH - spanY * scale) / 2;
+    const proj = ([lat, lon]) => [offX + (lon - minLon) * cosLat * scale, offY + (maxLat - lat) * scale];
+
+    // Sector polygon
+    ctx.beginPath();
+    sec.poly.forEach((pt, idx) => { const [x, y] = proj(pt); if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.closePath();
+    ctx.fillStyle = sec.accent + "18"; ctx.fill();
+    ctx.strokeStyle = sec.accent; ctx.lineWidth = 3.5; ctx.setLineDash([10, 6]); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Streets
+    sec.streets.forEach((st) => {
+      st.lines.forEach((line) => {
+        ctx.beginPath();
+        line.forEach((pt, i) => { const [x, y] = proj(pt); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+        ctx.strokeStyle = st.color; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke();
+      });
+      const [mx, my] = proj(getMidpointLL(st.lines));
+      ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2);
+      ctx.fillStyle = st.color; ctx.fill(); ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.font = "bold 12px Segoe UI, Tahoma";
+      ctx.fillText(String(st.idx), mx, my + 4.5);
+    });
+
+    // Hub
+    if (sec.hub_ll) {
+      const [hx, hy] = proj(sec.hub_ll);
+      ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#059669"; ctx.fill(); ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+
+    // Right-side street directory
+    const sx = W - sideW - 12, sy = headH + 20;
+    ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 1.5;
+    ctx.fillRect(sx, sy, sideW - 12, mapH); ctx.strokeRect(sx, sy, sideW - 12, mapH);
+    ctx.fillStyle = "#0F172A"; ctx.textAlign = "right"; ctx.font = "bold 16px Segoe UI, Tahoma";
+    ctx.fillText("دليل شوارع القطاع (أسماء OSM + الوحدات)", sx + sideW - 28, sy + 28);
+
+    const rowH = Math.min(34, Math.max(22, (mapH - 48) / Math.max(1, sec.streets.length)));
+    sec.streets.forEach((st, i) => {
+      const ry = sy + 46 + i * rowH;
+      if (ry > sy + mapH - 12) return;
+      const su = getStreetUnits(st);
+      ctx.beginPath(); ctx.arc(sx + sideW - 36, ry + 8, 10, 0, Math.PI * 2);
+      ctx.fillStyle = st.color; ctx.fill();
+      ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.font = "bold 11px Segoe UI, Tahoma";
+      ctx.fillText(String(st.idx), sx + sideW - 36, ry + 12);
+      ctx.fillStyle = "#0F172A"; ctx.textAlign = "right"; ctx.font = "bold 12.5px Segoe UI, Tahoma";
+      const lbl = st.note_badge ? `${st.name} (${st.note_badge})` : st.name;
+      ctx.fillText(lbl.slice(0, 34), sx + sideW - 54, ry + 12);
+      ctx.fillStyle = "#475569"; ctx.textAlign = "left"; ctx.font = "600 11px Segoe UI, Tahoma";
+      ctx.fillText(`${st.length_m}م | ~${su.count}و`, sx + 12, ry + 12);
+    });
+
+    canvas.toBlob((pngBlob) => {
+      downloadBlob(pngBlob, `${sec.short_title.replace(/\s+/g, "_")}.png`);
+      showToast("تم حفظ بطاقة وخريطة القطاع PNG ✅");
+    }, "image/png");
   }
 
+  // --- Navigation & Selection ---
   function selectSector(sectorId, focusStreetId = null) {
-    state.selectedSectorId = sectorId; state.selectedStreetId = focusStreetId;
-    const sec = DATA.sectors.find((s) => s.id === sectorId); if (!sec) return;
-    $("overviewPanel").classList.add("hidden"); $("detailPanel").classList.remove("hidden");
-    $("mapBanner").textContent = `${sec.title} (${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع) — ضغطة للتفاصيل وضغطتين لإدخال البيانات`;
-    renderSectorDetail(); renderInteractiveMapLayers(); fitBBox(sec.bbox, 0.14, true); hideTooltip();
-    if (focusStreetId) { const row = document.querySelector(`.street-item[data-street-id="${focusStreetId}"]`); if (row) row.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    state.selectedSectorId = sectorId;
+    state.selectedStreetId = focusStreetId;
+    const sec = DATA.sectors.find((s) => s.id === sectorId);
+    if (!sec) return;
+    $("overviewPanel").classList.add("hidden");
+    $("detailPanel").classList.remove("hidden");
+    $("mapBanner").textContent = `${sec.title} (${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع) — القطاع نشط فقط على OpenStreetMap`;
+    renderSectorDetail();
+    renderInteractiveMapLayers();
+    map.fitBounds(sec.bounds, { padding: [36, 36], maxZoom: 18, animate: true });
+    hideTooltip();
+    if (focusStreetId) {
+      const row = document.querySelector(`.street-item[data-street-id="${focusStreetId}"]`);
+      if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
 
   function selectStreet(streetId) {
-    state.selectedStreetId = streetId; renderSectorDetail(); renderInteractiveMapLayers();
-    const row = document.querySelector(`.street-item[data-street-id="${streetId}"]`); if (row) row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    state.selectedStreetId = streetId;
+    renderSectorDetail();
+    renderInteractiveMapLayers();
+    const row = document.querySelector(`.street-item[data-street-id="${streetId}"]`);
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function showOverview() {
-    state.selectedSectorId = null; state.selectedStreetId = null;
-    $("detailPanel").classList.add("hidden"); $("overviewPanel").classList.remove("hidden"); $("mobileSectorBar").classList.add("hidden");
-    $("mapBanner").textContent = "119 قطاعاً متلاصقاً بطول ~1 كم لكل قطاع بدون تداخل أو تكرار — اضغط على أي قطاع للتكبير وعرض جميع شوارعه ووحداته";
-    renderSectorsList(); renderInteractiveMapLayers(); fitBBox(DATA.urban_bbox, 0.05, true);
+    state.selectedSectorId = null;
+    state.selectedStreetId = null;
+    $("detailPanel").classList.add("hidden");
+    $("overviewPanel").classList.remove("hidden");
+    $("mobileSectorBar").classList.add("hidden");
+    $("mapBanner").textContent = "خريطة OpenStreetMap المباشرة — اضغط على أي قطاع لتنشيطه فقط وإظهار جميع شوارعه بدون تداخل";
+    renderSectorsList();
+    renderInteractiveMapLayers();
+    map.fitBounds(DATA.bounds_ll, { padding: [20, 20], animate: true });
   }
 
-  function showTooltip(e, htmlStr) {
-    const r = svg.getBoundingClientRect(); tooltip.innerHTML = htmlStr; tooltip.classList.remove("hidden");
-    tooltip.style.left = Math.min(e.clientX - r.left + 14, r.width - 295) + "px";
-    tooltip.style.top = Math.min(e.clientY - r.top + 14, r.height - 110) + "px";
-  }
-  function hideTooltip() { tooltip.classList.add("hidden"); }
-
-  svg.addEventListener("wheel", (e) => {
-    e.preventDefault();
-    const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width, my = (e.clientY - r.top) / r.height, f = e.deltaY > 0 ? 1.18 : 1 / 1.18;
-    const nw = Math.max(80, Math.min(4800, state.viewBox.w * f)), nh = (nw / state.viewBox.w) * state.viewBox.h;
-    state.viewBox.x += (state.viewBox.w - nw) * mx; state.viewBox.y += (state.viewBox.h - nh) * my; state.viewBox.w = nw; state.viewBox.h = nh;
-    applyViewBox();
-  }, { passive: false });
-
-  svg.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    state.isPanning = true; state.movedDuringDrag = false;
-    state.panStart = { cx: e.clientX, cy: e.clientY, vx: state.viewBox.x, vy: state.viewBox.y };
-  });
-  window.addEventListener("pointermove", (e) => {
-    if (!state.isPanning || !state.panStart) return;
-    if (Math.hypot(e.clientX - state.panStart.cx, e.clientY - state.panStart.cy) > 5) state.movedDuringDrag = true;
-    const r = svg.getBoundingClientRect();
-    state.viewBox.x = state.panStart.vx - (e.clientX - state.panStart.cx) * (state.viewBox.w / r.width);
-    state.viewBox.y = state.panStart.vy - (e.clientY - state.panStart.cy) * (state.viewBox.h / r.height);
-    applyViewBox();
-  });
-  window.addEventListener("pointerup", () => { state.isPanning = false; });
-
-  function zoomBy(factor) {
-    const cx = state.viewBox.x + state.viewBox.w / 2, cy = state.viewBox.y + state.viewBox.h / 2;
-    state.viewBox.w = Math.max(80, Math.min(4800, state.viewBox.w * factor));
-    state.viewBox.h = Math.max(80, Math.min(4800, state.viewBox.h * factor));
-    state.viewBox.x = cx - state.viewBox.w / 2; state.viewBox.y = cy - state.viewBox.h / 2;
-    applyViewBox();
-  }
-
+  // --- Global Search ---
   function setupSearch() {
     const input = $("globalSearch"), drop = $("searchResults");
     input.addEventListener("input", () => {
@@ -829,21 +934,23 @@
       const matches = [];
       DATA.sectors.forEach((sec) => {
         const sVals = Object.values(getRecord("sector", sec.id)).join(" ").toLowerCase();
-        if (sec.title.toLowerCase().includes(q) || sec.subtitle.toLowerCase().includes(q) || sVals.includes(q)) {
-          matches.push({ sec, label: sec.title, sub: `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع` });
+        if (sec.title.toLowerCase().includes(q) || sec.subtitle.toLowerCase().includes(q) || (sec.hub_street || "").toLowerCase().includes(q) || sVals.includes(q)) {
+          matches.push({ sec, label: sec.title, sub: `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع • ${sec.equip_plan}` });
         }
         sec.streets.forEach((st) => {
           const stVals = Object.values(getRecord("street", st.id)).join(" ").toLowerCase();
-          if (st.name.toLowerCase().includes(q) || stVals.includes(q)) {
+          const combined = `${st.name} ${st.note_badge || ""}`.toLowerCase();
+          if (combined.includes(q) || stVals.includes(q)) {
             const u = getStreetUnits(st);
-            matches.push({ sec, st, label: st.name, sub: `${sec.short_title} • ${st.length_m} م • ~${u.count} وحدة` });
+            const badgePart = st.note_badge ? ` [${st.note_badge}]` : "";
+            matches.push({ sec, st, label: `${st.name}${badgePart}`, sub: `${sec.short_title} • ${st.length_m} م • ~${u.count} وحدة` });
           }
         });
       });
       if (!matches.length) drop.innerHTML = `<div class="search-item"><span class="search-item-sub">لا توجد نتائج مطابقة لـ «${escapeHtml(q)}»</span></div>`;
       else {
         drop.innerHTML = "";
-        matches.slice(0, 20).forEach((m) => {
+        matches.slice(0, 22).forEach((m) => {
           const div = document.createElement("div"); div.className = "search-item";
           div.innerHTML = `<div><div class="search-item-main">${escapeHtml(m.label)}</div><div class="search-item-sub">${escapeHtml(m.sub)}</div></div><span class="search-pill" style="background:${m.sec.accent}">${m.sec.short_title}</span>`;
           div.addEventListener("click", () => { drop.classList.add("hidden"); input.value = ""; selectSector(m.sec.id, m.st ? m.st.id : null); });
@@ -862,6 +969,7 @@
     if (state.selectedSectorId) renderSectorDetail();
     else renderSectorsList();
     renderInteractiveMapLayers();
+    setTimeout(() => map.invalidateSize(), 60);
   }
 
   function downloadBlob(blob, fn) {
@@ -872,39 +980,60 @@
 
   function exportCsv() {
     const allFields = (state.store.schema || []).flatMap((t) => t.fields.map((f) => ({ tab: t.title, ...f })));
-    const header = ["القطاع", "الجهة من السكة", "الشارع", "مقسم؟", "نطاق العقارات", "الطول (م)", "عدد الوحدات", "نوع التقدير", ...allFields.map((f) => f.label)];
+    const header = ["القطاع", "الجهة من السكة", "خطة المعدات للقطاع", "نقطة التجميع المقترحة", "الشارع (الاسم الأصلي)", "تمييز / ملاحظة", "مصدر الاسم", "المعدة للشارع", "الطول (م)", "عدد الوحدات", "نوع التقدير", ...allFields.map((f) => f.label)];
     const rows = [header];
     DATA.sectors.forEach((sec) => {
       sec.streets.forEach((st) => {
         const u = getStreetUnits(st), stRec = getRecord("street", st.id);
-        rows.push([sec.title, sec.rail_side_label, st.name, st.is_split ? "نعم" : "لا", st.split_range || "", st.length_m, u.count, u.isActual ? "فعلي" : "تقديري", ...allFields.map((f) => stRec[f.id] || "")]);
+        rows.push([
+          sec.title, sec.rail_side_label, sec.equip_plan, sec.hub_street,
+          st.name, st.note_badge || "", st.name_source || "OSM", st.equip || "",
+          st.length_m, u.count, u.isActual ? "فعلي" : "تقديري",
+          ...allFields.map((f) => stRec[f.id] || ""),
+        ]);
       });
     });
     const csv = "\uFEFF" + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "قطاعات_بشتيل_1كم_والوحدات.csv");
+    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "قطاعات_بشتيل_المنطقية_1كم.csv");
     showToast("تم تصدير تقرير Excel CSV بالكامل ✅");
   }
 
   window.__bashtilApp = {
-    refit: () => {
-      if (state.selectedSectorId) { const sec = DATA.sectors.find((s) => s.id === state.selectedSectorId); if (sec) fitBBox(sec.bbox, 0.14, false); }
-      else fitBBox(DATA.urban_bbox, 0.05, false);
+    invalidateAndRefit: () => {
+      map.invalidateSize();
+      if (state.selectedSectorId) {
+        const sec = DATA.sectors.find((s) => s.id === state.selectedSectorId);
+        if (sec) map.fitBounds(sec.bounds, { padding: [36, 36], maxZoom: 18, animate: false });
+      } else {
+        map.fitBounds(DATA.bounds_ll, { padding: [20, 20], animate: false });
+      }
     },
+    refit: () => window.__bashtilApp.invalidateAndRefit(),
   };
 
   async function init() {
     await loadStore();
-    renderBaseLayers();
     renderSectorsList();
     renderInteractiveMapLayers();
-    fitBBox(DATA.urban_bbox, 0.05, false);
+    map.fitBounds(DATA.bounds_ll, { padding: [20, 20], animate: false });
     setupSearch();
 
     $("btnBackOverview").addEventListener("click", showOverview);
-    $("btnZoomIn").addEventListener("click", () => zoomBy(1 / 1.35));
-    $("btnZoomOut").addEventListener("click", () => zoomBy(1.35));
-    $("btnResetUrban").addEventListener("click", () => window.__bashtilApp.refit());
-    $("btnToggleNames").addEventListener("click", (e) => { state.showStreetNames = !state.showStreetNames; e.currentTarget.classList.toggle("active", state.showStreetNames); renderInteractiveMapLayers(); });
+    $("btnBackOverviewMap").addEventListener("click", showOverview);
+    $("btnZoomIn").addEventListener("click", () => map.zoomIn());
+    $("btnZoomOut").addEventListener("click", () => map.zoomOut());
+    $("btnResetUrban").addEventListener("click", () => window.__bashtilApp.invalidateAndRefit());
+    $("btnToggleNames").addEventListener("click", (e) => {
+      state.showStreetNames = !state.showStreetNames;
+      e.currentTarget.classList.toggle("active", state.showStreetNames);
+      renderInteractiveMapLayers();
+      showToast(state.showStreetNames ? "تم إظهار بطاقات أسماء الشوارع فوق الخريطة" : "تم الاكتفاء بالأرقام لترك أسماء OpenStreetMap ظاهرة");
+    });
+
+    document.querySelectorAll(".bm-btn").forEach((b) => {
+      b.addEventListener("click", () => setBasemap(b.dataset.bm));
+    });
+
     $("btnExportSectorPng").addEventListener("click", exportCurrentSectorPng);
     $("btnPrintSector").addEventListener("click", () => window.print());
 
@@ -995,7 +1124,7 @@
       rd.readAsText(file, "utf-8"); e.target.value = "";
     });
 
-    window.addEventListener("resize", updateDynamicLabelScale);
+    window.addEventListener("resize", () => map.invalidateSize());
   }
 
   init();

@@ -8,7 +8,7 @@
     document.body.setAttribute("data-mobile-tab", tab);
     document.querySelectorAll(".m-tab").forEach((b) => b.classList.toggle("active", b.dataset.mtab === tab));
     if (tab === "map" && window.__bashtilApp) {
-      setTimeout(() => window.__bashtilApp.refit(), 40);
+      setTimeout(() => window.__bashtilApp.invalidateAndRefit(), 60);
     }
   }
 
@@ -24,7 +24,7 @@
       if (!document.body.getAttribute("data-mobile-tab")) setMobileTab("map");
     }
     if (window.__bashtilApp) {
-      setTimeout(() => window.__bashtilApp.refit(), 50);
+      setTimeout(() => window.__bashtilApp.invalidateAndRefit(), 70);
     }
   }
 

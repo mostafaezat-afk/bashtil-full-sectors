@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>خريطة بشتيل البلد — 119 قطاعاً بطول 1 كم بدون تكرار أو تداخل</title>
+  <title>خريطة بشتيل البلد التفاعلية — OpenStreetMap + 119 قطاعاً منطقياً (~1 كم)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="responsive.css" />
 </head>
@@ -12,8 +13,8 @@
     <div class="brand">
       <div class="brand-icon">🗺️</div>
       <div>
-        <h1>خريطة بشتيل البلد — قطاعات 1 كم بدون تكرار</h1>
-        <p id="brandSubtitle">119 قطاعاً متلاصقاً (متوسط 1.00 كم للقطاع) • كل شارع كامل بدون تقطيع أو تكرار • عدد الوحدات لكل شارع</p>
+        <h1>خريطة بشتيل البلد — قطاعات منطقية (1 كم) على OpenStreetMap</h1>
+        <p id="brandSubtitle">119 قطاعاً شبكياً متصلاً بدون تداخل • أسماء OpenStreetMap كما هي • 0 شوارع بدون اسم • تنشيط القطاع المختار فقط</p>
       </div>
     </div>
 
@@ -37,7 +38,7 @@
   <div id="adminBar" class="admin-bar hidden">
     <div class="admin-bar-right">
       <span class="admin-badge">وضع الأدمن مفعّل</span>
-      <span class="admin-hint">اضغط ضغطتين على أي شارع أو قطاع لتعديل بياناته وعدد وحداته الفعلي، أو افتح «⚙️ الإعدادات» لتخصيص التبويبات.</span>
+      <span class="admin-hint">اضغط ضغطتين بسرعة على أي شارع أو قطاع لتعديل بياناته وعدد وحداته الفعلي، أو افتح «⚙️ الإعدادات» لتخصيص التبويبات.</span>
     </div>
     <div class="admin-bar-actions">
       <button id="btnAdminSettings" class="btn btn-sm btn-dark">⚙️ الإعدادات والحقول</button>
@@ -57,8 +58,8 @@
       <section id="overviewPanel" class="panel">
         <div class="panel-header">
           <div>
-            <h2>قطاعات بشتيل البلد — 1 كم لكل قطاع (بدون تكرار أو تداخل)</h2>
-            <p>98% من الشوارع كاملة بدون تقطيع • ضغطة للتفاصيل والوحدات • ضغطتين بسرعة لتسجيل الدخول وإدخال البيانات</p>
+            <h2>قطاعات بشتيل البلد (منهجية UN-Habitat الشبكية ~1 كم)</h2>
+            <p>اضغط على أي قطاع لتنشيطه فقط وعزل باقي الخريطة • ضغطة للشارع للتفاصيل • ضغطتين لإدخال البيانات</p>
           </div>
           <div class="filter-row">
             <button class="chip rail-chip active" data-rail="all">الكل (119 قطاع)</button>
@@ -82,11 +83,13 @@
           </div>
           <div class="detail-title-row">
             <span id="detailBadge" class="detail-badge">قطاع 1</span>
+            <span id="detailEquipPill" class="detail-equip-pill"></span>
           </div>
           <h2 id="detailSubtitle"></h2>
           <p id="detailRailSide" class="detail-bounds"></p>
+          <p id="detailHubLine" class="detail-hub-line"></p>
           <div class="detail-stats">
-            <div class="d-stat"><strong id="detailLength">2.00 كم</strong><span>الطول الإجمالي</span></div>
+            <div class="d-stat"><strong id="detailLength">1.00 كم</strong><span>الطول الإجمالي</span></div>
             <div class="d-stat"><strong id="detailStreetCount">0</strong><span>الشوارع والحارات</span></div>
             <div class="d-stat"><strong id="detailUnitsCount">0</strong><span>إجمالي الوحدات</span></div>
           </div>
@@ -103,7 +106,7 @@
 
           <div class="card streets-card">
             <div class="card-head">
-              <h3>🛣️ جميع شوارع وحارات القطاع (بالطول وعدد الوحدات)</h3>
+              <h3>🛣️ شوارع وحارات القطاع (أسماء OSM الحقيقية + الوحدات)</h3>
             </div>
             <div id="detailStreetsList" class="streets-list"></div>
           </div>
@@ -112,20 +115,24 @@
     </aside>
 
     <section class="map-stage" id="mapStage">
+      <div id="leafletMap" class="leaflet-map"></div>
+
       <div class="map-toolbar">
         <button id="btnZoomIn" class="map-btn" title="تكبير">+</button>
         <button id="btnZoomOut" class="map-btn" title="تصغير">−</button>
-        <button id="btnResetUrban" class="map-btn" title="إعادة ضبط الخريطة">🎯</button>
-        <button id="btnToggleNames" class="map-btn active" title="إظهار/إخفاء أسماء الشوارع">🏷️</button>
+        <button id="btnResetUrban" class="map-btn" title="إعادة ضبط الإطار">🎯</button>
+        <button id="btnToggleNames" class="map-btn" title="إظهار/إخفاء بطاقات الأسماء فوق الخريطة (الافتراضي ترك أسماء OpenStreetMap ظاهرة)">🏷️</button>
+        <button id="btnBackOverviewMap" class="map-btn hidden" title="إلغاء تحديد القطاع والعودة للكل">🗺️</button>
+      </div>
+
+      <div class="basemap-switcher" id="basemapSwitcher">
+        <button class="bm-btn active" data-bm="osm" title="خريطة OpenStreetMap المباشرة بأسماء الشوارع الأصلية">🗺️ OpenStreetMap</button>
+        <button class="bm-btn" data-bm="sat" title="صور القمر الصناعي الحقيقية (Esri Imagery)">🛰️ قمر صناعي</button>
+        <button class="bm-btn" data-bm="hot" title="خريطة OSM تفصيلية واضحة (Humanitarian)">🏙️ خريطة تفصيلية</button>
       </div>
 
       <div class="map-banner" id="mapBanner">
-        119 قطاعاً متلاصقاً بطول ~1 كم لكل قطاع بدون تداخل أو تكرار — اضغط على أي قطاع للتكبير وعرض جميع شوارعه ووحداته
-      </div>
-
-      <div class="compass-widget">
-        <span class="compass-arrow">▲</span>
-        <span>شمال</span>
+        خريطة OpenStreetMap المباشرة — اضغط على أي قطاع لتنشيطه فقط وإظهار جميع شوارعه بدون تداخل
       </div>
 
       <div id="mobileSectorBar" class="mobile-sector-bar hidden">
@@ -136,34 +143,13 @@
         <button id="btnMsbDetails" class="btn btn-primary btn-sm">📋 الشوارع والوحدات</button>
       </div>
 
-      <div class="map-legend">
-        <span><i class="sw" style="background:#0F172A"></i> حدود القطاعات (متلاصقة بدون تداخل)</span>
-        <span><i class="sw sw-rail"></i> السكة الحديد (يمين / شمال)</span>
-        <span><i class="sw" style="background:#DC2626"></i> شارع عباس المصري (المركز)</span>
+      <div class="map-legend" id="mapLegend">
+        <span><i class="sw" style="background:#0F172A"></i> حدود طبيعية غير متداخلة (Voronoi)</span>
+        <span><i class="sw" style="background:#10B981"></i> 📍 نقطة التجميع المقترحة</span>
+        <span><i class="sw" style="background:#2563EB"></i> شوارع القطاع النشط فقط</span>
       </div>
 
       <div id="mapTooltip" class="map-tooltip hidden"></div>
-
-      <svg id="mapSvg" class="map-svg" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <filter id="pillShadow" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.32" />
-          </filter>
-          <pattern id="mapGrid" width="80" height="80" patternUnits="userSpaceOnUse">
-            <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#E5E1D8" stroke-width="1" />
-          </pattern>
-        </defs>
-        <rect x="-5000" y="-5000" width="10000" height="10000" fill="url(#mapGrid)" />
-        <g id="layerWater"></g>
-        <g id="layerBgRoads"></g>
-        <g id="layerSectorPolys"></g>
-        <g id="layerSectorStreets"></g>
-        <g id="layerSectorBorders"></g>
-        <g id="layerRail"></g>
-        <g id="layerAbbas"></g>
-        <g id="layerLabels"></g>
-        <g id="layerStreetPills"></g>
-      </svg>
     </section>
   </main>
 
@@ -277,6 +263,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
   <script>window.FORCE_VIEW_MODE="laptop";</script>
