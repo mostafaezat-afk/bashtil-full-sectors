@@ -3,24 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>خريطة بشتيل البلد التفاعلية — تقسيم الشوارع الطويلة (يمين وشمال السكة الحديد)</title>
+  <title>خريطة بشتيل البلد — 119 قطاعاً بطول 1 كم بدون تكرار أو تداخل</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="responsive.css" />
 </head>
 <body>
-  <!-- Top App Bar -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-icon">🗺️</div>
       <div>
-        <h1>خريطة بشتيل البلد التفاعلية</h1>
-        <p id="brandSubtitle">32 شارعاً رئيسياً • 108 قطاعات (~10 شوارع للقطاع) • 982 شارعاً فرعياً • يمين وشمال السكة الحديد</p>
+        <h1>خريطة بشتيل البلد — قطاعات 1 كم بدون تكرار</h1>
+        <p id="brandSubtitle">119 قطاعاً متلاصقاً (متوسط 1.00 كم للقطاع) • كل شارع كامل بدون تقطيع أو تكرار • عدد الوحدات لكل شارع</p>
       </div>
     </div>
 
     <div class="search-wrap">
       <span class="search-icon">🔍</span>
-      <input id="globalSearch" type="text" placeholder="ابحث باسم أي شارع أو قطاع أو مسؤول..." autocomplete="off" />
+      <input id="globalSearch" type="text" placeholder="ابحث باسم أي شارع (مثل مسجد الرحمن الكبير/الصغير) أو قطاع أو مسؤول..." autocomplete="off" />
       <div id="searchResults" class="search-dropdown hidden"></div>
     </div>
 
@@ -30,19 +29,18 @@
         <span id="kpiActivityText">النظافة وجمع القمامة</span>
       </div>
       <button id="btnViewModeToggle" class="btn btn-outline" title="التبديل بين عرض الموبايل واللاب توب">📱 الموبايل</button>
-      <button id="btnOpenSettings" class="btn btn-outline" title="إعدادات التبويبات والحقول حسب النشاط">⚙️ الإعدادات</button>
+      <button id="btnOpenSettings" class="btn btn-outline" title="إعدادات التبويبات والحقول ومعامل الوحدات">⚙️ الإعدادات</button>
       <button id="btnAdminToggle" class="btn btn-primary">🔐 دخول الأدمن</button>
     </div>
   </header>
 
-  <!-- Admin Action Bar -->
   <div id="adminBar" class="admin-bar hidden">
     <div class="admin-bar-right">
       <span class="admin-badge">وضع الأدمن مفعّل</span>
-      <span class="admin-hint">اضغط ضغطتين على أي شارع أو قطاع لإدخال بياناته، أو افتح «⚙️ الإعدادات» لتخصيص الحقول وصلاحيات الظهور.</span>
+      <span class="admin-hint">اضغط ضغطتين على أي شارع أو قطاع لتعديل بياناته وعدد وحداته الفعلي، أو افتح «⚙️ الإعدادات» لتخصيص التبويبات.</span>
     </div>
     <div class="admin-bar-actions">
-      <button id="btnAdminSettings" class="btn btn-sm btn-dark">⚙️ إعدادات التبويبات والحقول</button>
+      <button id="btnAdminSettings" class="btn btn-sm btn-dark">⚙️ الإعدادات والحقول</button>
       <button id="btnGithubPublish" class="btn btn-sm btn-primary">☁️ نشر على GitHub</button>
       <button id="btnExportCsv" class="btn btn-sm btn-light">📊 Excel (CSV)</button>
       <button id="btnExportJson" class="btn btn-sm btn-light">💾 admin_data.json</button>
@@ -54,55 +52,47 @@
     </div>
   </div>
 
-  <!-- Main Workspace -->
   <main class="workspace">
-    <!-- Sidebar -->
     <aside class="sidebar" id="sidebarPanel">
-      <!-- Overview Panel: Corridors & Sectors -->
       <section id="overviewPanel" class="panel">
         <div class="panel-header">
           <div>
-            <h2>الشوارع الطويلة وقطاعات بشتيل البلد</h2>
-            <p>ضغطة لعرض التفاصيل المسموح بها • ضغطتين بسرعة لتسجيل الدخول وإدخال البيانات</p>
+            <h2>قطاعات بشتيل البلد — 1 كم لكل قطاع (بدون تكرار أو تداخل)</h2>
+            <p>98% من الشوارع كاملة بدون تقطيع • ضغطة للتفاصيل والوحدات • ضغطتين بسرعة لتسجيل الدخول وإدخال البيانات</p>
           </div>
           <div class="filter-row">
-            <button class="chip rail-chip active" data-rail="all">الكل (108)</button>
-            <button class="chip rail-chip" data-rail="right_rail">يمين السكة — شرق (75)</button>
-            <button class="chip rail-chip" data-rail="left_rail">شمال السكة — غرب (33)</button>
+            <button class="chip rail-chip active" data-rail="all">الكل (119 قطاع)</button>
+            <button class="chip rail-chip" data-rail="right_rail">يمين السكة — شرق (72)</button>
+            <button class="chip rail-chip" data-rail="left_rail">شمال السكة — غرب (47)</button>
           </div>
-          <div class="filter-row">
-            <button class="chip side-chip active" data-rside="all">كل الجوانب</button>
-            <button class="chip side-chip" data-rside="right">الناحية اليمين فقط</button>
-            <button class="chip side-chip" data-rside="left">الناحية الشمال فقط</button>
-          </div>
+          <div id="overviewSummaryBar" class="ov-summary-bar"></div>
         </div>
-        <div id="corridorAccordion" class="corridor-accordion"></div>
+        <div id="sectorsList" class="corridor-accordion"></div>
       </section>
 
-      <!-- Sector Detail Panel -->
       <section id="detailPanel" class="panel hidden">
         <div class="detail-top" id="detailHeader">
           <div class="detail-nav">
             <button id="btnBackOverview" class="btn btn-back">→ كل القطاعات</button>
             <div class="detail-quick-actions">
               <button id="btnShowMapMobile" class="btn btn-sm btn-glass mobile-only">🗺️ الخريطة</button>
-              <button id="btnExportSectorPng" class="btn btn-sm btn-glass" title="حفظ صورة لهذا القطاع">📸 حفظ صورة</button>
+              <button id="btnExportSectorPng" class="btn btn-sm btn-glass">📸 حفظ صورة</button>
               <button id="btnPrintSector" class="btn btn-sm btn-glass">🖨️ طباعة</button>
             </div>
           </div>
           <div class="detail-title-row">
-            <span id="detailBadge" class="detail-badge">قطاع شارع الحرية الأول</span>
+            <span id="detailBadge" class="detail-badge">قطاع 1</span>
           </div>
           <h2 id="detailSubtitle"></h2>
           <p id="detailRailSide" class="detail-bounds"></p>
           <div class="detail-stats">
-            <div class="d-stat"><strong id="detailStreetCount">0</strong><span>شوارع القطاع</span></div>
-            <div class="d-stat"><strong id="detailLength">0 كم</strong><span>إجمالي الأطوال</span></div>
+            <div class="d-stat"><strong id="detailLength">2.00 كم</strong><span>الطول الإجمالي</span></div>
+            <div class="d-stat"><strong id="detailStreetCount">0</strong><span>الشوارع والحارات</span></div>
+            <div class="d-stat"><strong id="detailUnitsCount">0</strong><span>إجمالي الوحدات</span></div>
           </div>
         </div>
 
         <div class="detail-scroll">
-          <!-- Dynamic Sector Info Card -->
           <div class="card admin-card">
             <div class="card-head">
               <h3>📌 بيانات القطاع (<span id="detailActivityLbl"></span>)</h3>
@@ -111,10 +101,9 @@
             <div id="sectorDynamicRead" class="dynamic-read-wrap"></div>
           </div>
 
-          <!-- Streets List -->
           <div class="card streets-card">
             <div class="card-head">
-              <h3>🛣️ شوارع القطاع (ضغطة للتفاصيل • ضغطتين لإدخال البيانات)</h3>
+              <h3>🛣️ جميع شوارع وحارات القطاع (بالطول وعدد الوحدات)</h3>
             </div>
             <div id="detailStreetsList" class="streets-list"></div>
           </div>
@@ -122,7 +111,6 @@
       </section>
     </aside>
 
-    <!-- Map Viewport -->
     <section class="map-stage" id="mapStage">
       <div class="map-toolbar">
         <button id="btnZoomIn" class="map-btn" title="تكبير">+</button>
@@ -132,7 +120,7 @@
       </div>
 
       <div class="map-banner" id="mapBanner">
-        بشتيل البلد بالكامل — مرّر الماوس أو اضغط على أي قطاع أو شارع (ضغطتين لإدخال البيانات)
+        119 قطاعاً متلاصقاً بطول ~1 كم لكل قطاع بدون تداخل أو تكرار — اضغط على أي قطاع للتكبير وعرض جميع شوارعه ووحداته
       </div>
 
       <div class="compass-widget">
@@ -140,19 +128,18 @@
         <span>شمال</span>
       </div>
 
-      <!-- Mobile floating bar -->
       <div id="mobileSectorBar" class="mobile-sector-bar hidden">
         <div class="msb-info">
           <strong id="msbTitle">القطاع</strong>
           <span id="msbSub">التفاصيل</span>
         </div>
-        <button id="btnMsbDetails" class="btn btn-primary btn-sm">📋 الشوارع والتفاصيل</button>
+        <button id="btnMsbDetails" class="btn btn-primary btn-sm">📋 الشوارع والوحدات</button>
       </div>
 
       <div class="map-legend">
-        <span><i class="sw" style="background:#F59E0B"></i> الشارع الطويل الرئيسي للقطاع</span>
+        <span><i class="sw" style="background:#0F172A"></i> حدود القطاعات (متلاصقة بدون تداخل)</span>
         <span><i class="sw sw-rail"></i> السكة الحديد (يمين / شمال)</span>
-        <span><i class="sw" style="background:#DC2626"></i> شارع عباس المصري</span>
+        <span><i class="sw" style="background:#DC2626"></i> شارع عباس المصري (المركز)</span>
       </div>
 
       <div id="mapTooltip" class="map-tooltip hidden"></div>
@@ -167,27 +154,24 @@
           </pattern>
         </defs>
         <rect x="-5000" y="-5000" width="10000" height="10000" fill="url(#mapGrid)" />
-        <g id="layerBoundary"></g>
         <g id="layerWater"></g>
-        <g id="layerRail"></g>
         <g id="layerBgRoads"></g>
-        <g id="layerCorridors"></g>
-        <g id="layerSectorHulls"></g>
+        <g id="layerSectorPolys"></g>
         <g id="layerSectorStreets"></g>
-        <g id="layerActiveCorridor"></g>
+        <g id="layerSectorBorders"></g>
+        <g id="layerRail"></g>
+        <g id="layerAbbas"></g>
         <g id="layerLabels"></g>
         <g id="layerStreetPills"></g>
       </svg>
     </section>
   </main>
 
-  <!-- Mobile Bottom Tabs -->
   <nav id="mobileTabsBar" class="mobile-tabs-bar">
     <button class="m-tab active" data-mtab="map">🗺️ الخريطة التفاعلية</button>
     <button class="m-tab" data-mtab="list">📋 القطاعات والشوارع</button>
   </nav>
 
-  <!-- Street / Sector Public Info Card Modal (Single Click / Single Tap) -->
   <div id="infoCardModal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-card modal-md">
@@ -199,16 +183,16 @@
         </div>
         <button id="btnCloseInfoCard" class="btn btn-outline btn-sm">✕ إغلاق</button>
       </div>
+      <div id="icMetrics" class="ic-metrics"></div>
       <div id="icTabsBar" class="modal-tabs-bar"></div>
       <div id="icBody" class="ic-body"></div>
       <div class="ic-footer">
-        <span class="ic-tip">💡 اضغط مرتين بسرعة على أي شارع (أو اضغط الزر) لتسجيل الدخول وإدخال البيانات</span>
+        <span class="ic-tip">💡 اضغط مرتين بسرعة على أي شارع لتسجيل الدخول وإدخال بياناته</span>
         <button id="btnIcEdit" class="btn btn-primary btn-sm">🔐 إدخال / تعديل البيانات</button>
       </div>
     </div>
   </div>
 
-  <!-- Dynamic Street / Sector Data Entry Modal (After Double-Click + Password 111222) -->
   <div id="editDataModal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-card modal-md">
@@ -231,7 +215,6 @@
     </div>
   </div>
 
-  <!-- Admin Login Modal (Password: 111222) -->
   <div id="loginModal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-card">
@@ -248,13 +231,12 @@
     </div>
   </div>
 
-  <!-- Dynamic Settings Studio Modal (Tabs, Fields, Activity Presets, Public Visibility Checkboxes) -->
   <div id="settingsModal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-card modal-wide">
       <div class="modal-head">
         <div>
-          <h3>⚙️ صفحة الإعدادات — تخصيص التبويبات والحقول حسب نوع النشاط</h3>
+          <h3>⚙️ صفحة الإعدادات — تخصيص التبويبات والحقول ومعامل الوحدات</h3>
           <p class="ic-sub">أضف أو عدّل أو احذف أي تبويب أو حقل، وحدّد بعلامة الصح (☑ مسموح) ما يظهر للجميع عند المرور أو الضغط.</p>
         </div>
         <div class="modal-head-actions">
@@ -266,22 +248,26 @@
       <div class="settings-body">
         <div class="settings-top-row">
           <label class="st-inline-lbl">
-            <span>اسم النشاط الحالي:</span>
-            <input type="text" id="setActivityName" placeholder="مثال: النظافة وجمع القمامة" />
+            <span>النشاط:</span>
+            <input type="text" id="setActivityName" placeholder="النظافة وجمع القمامة" />
+          </label>
+          <label class="st-inline-lbl">
+            <span>معامل تقدير الوحدات/متر:</span>
+            <input type="number" id="setUnitsFactor" step="0.1" min="0.2" max="5" style="width:85px" />
           </label>
           <div class="preset-group">
-            <span>قوالب جاهزة:</span>
-            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="waste">🗑️ نظافة وقمامة</button>
-            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="utilities">🔧 صيانة ومرافق</button>
-            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="sales">🚚 توزيع ومبيعات</button>
-            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="social">📋 حصر وخدمات</button>
+            <span>قوالب:</span>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="waste">🗑️ نظافة</button>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="utilities">🔧 مرافق</button>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="sales">🚚 توزيع</button>
+            <button type="button" class="btn btn-xs btn-light preset-btn" data-preset="social">📋 حصر</button>
           </div>
           <button type="button" id="btnSetChangePin" class="btn btn-xs btn-outline">🔑 تغيير كلمة السر</button>
         </div>
 
         <div class="settings-toolbar">
           <button type="button" id="btnAddTab" class="btn btn-primary btn-sm">➕ إضافة تبويب جديد</button>
-          <span class="vis-note">☑️ علامة الصح (مسموح للجميع) = يظهر للزوار عند المرور بالماوس أو ضغطة الموبايل</span>
+          <span class="vis-note">☑️ علامة الصح (مسموح) = يظهر للزوار عند المرور بالماوس أو ضغطة الموبايل</span>
         </div>
 
         <div id="settingsTabsList" class="settings-tabs-list"></div>

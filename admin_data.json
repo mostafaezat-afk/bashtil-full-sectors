@@ -1,5 +1,6 @@
 {
   "activityName": "النظافة وجمع القمامة",
+  "unitsPerMeter": 1.2,
   "schema": [
     {
       "id": "tab_ops",
@@ -8,6 +9,7 @@
       "fields": [
         { "id": "supervisor", "label": "المسؤول عن ملف القمامة", "type": "text", "scope": "both", "public": true, "placeholder": "مثال: أ. محمد أحمد" },
         { "id": "phone", "label": "رقم الهاتف / الواتساب", "type": "tel", "scope": "both", "public": true, "placeholder": "01012345678" },
+        { "id": "actual_units", "label": "عدد الوحدات الفعلي (بعد الحصر)", "type": "number", "scope": "street", "public": true, "placeholder": "اتركه فارغاً لاستخدام التقدير الهندسي" },
         { "id": "company", "label": "الشركة / المقاول / السيارة", "type": "text", "scope": "both", "public": true, "placeholder": "شركة النظافة - سيارة 3" },
         { "id": "schedule", "label": "أيام ومواعيد المرور", "type": "text", "scope": "both", "public": true, "placeholder": "يومياً 7 ص - 11 ص" },
         { "id": "status", "label": "حالة التغطية", "type": "select", "scope": "both", "public": true, "options": ["غير معيّن", "نشط ومغطى بالكامل", "يحتاج متابعة", "متوقف مؤقتاً"] }
@@ -28,8 +30,8 @@
       "title": "بيانات إدارية داخلية (خاصة بالأدمن)",
       "public": false,
       "fields": [
-        { "id": "cost", "label": "قيمة التعاقد / الاشتراك الشهري", "type": "text", "scope": "both", "public": false, "placeholder": "معلومات إدارية داخلية" },
-        { "id": "private_notes", "label": "ملاحظات إدارية سرية", "type": "textarea", "scope": "both", "public": false, "placeholder": "تقييم المقاول أو ملاحظات خاصة لا تظهر للعامة" }
+        { "id": "cost", "label": "قيمة التعاقد / الاشتراك الشهري", "type": "text", "scope": "both", "public": false },
+        { "id": "private_notes", "label": "ملاحظات إدارية سرية", "type": "textarea", "scope": "both", "public": false }
       ]
     }
   ],

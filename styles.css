@@ -205,6 +205,21 @@ body {
 .st-sub { font-size: 11px; color: #475569; margin-top: 1px; }
 .st-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
 .st-chip { font-size: 10.5px; background: #DCFCE7; color: #166534; padding: 1.5px 7px; border-radius: 6px; font-weight: 700; }
+.st-chip.units { background: #DBEAFE; color: #1E40AF; }
+.st-chip.split { background: #FEF3C7; color: #92400E; }
+.ov-summary-bar {
+  margin-top: 8px; padding: 6px 10px; border-radius: 8px;
+  background: #EFF6FF; border: 1px solid #BFDBFE;
+  font-size: 11.5px; font-weight: 800; color: #1E3A8A;
+  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.ic-metrics { display: flex; gap: 7px; margin-bottom: 10px; flex-wrap: wrap; }
+.ic-metric {
+  flex: 1; min-width: 110px; background: #F1F5F9; border: 1px solid #CBD5E1;
+  border-radius: 9px; padding: 6px 9px; text-align: center;
+}
+.ic-metric b { display: block; font-size: 14px; color: #0F172A; }
+.ic-metric span { font-size: 10.5px; color: #64748B; font-weight: 700; }
 
 /* Map Stage */
 .map-stage { flex: 1; position: relative; background: #F6F4EE; overflow: hidden; user-select: none; }
