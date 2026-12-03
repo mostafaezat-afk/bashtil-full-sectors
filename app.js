@@ -444,13 +444,32 @@
     }
 
     // ACTIVE SECTOR MODE:
-    // 1) Spotlight Mask dims everything outside the chosen sector's main-street polygon
+    // 1) Spotlight Mask dims everything outside the chosen sector's polygon
     L.polygon([WORLD_RING, selSec.poly], {
       stroke: false,
       fillColor: "#0F172A",
       fillOpacity: 0.58,
       interactive: false,
     }).addTo(activeSectorLayer);
+
+    // 1b) Other sectors stay dimmed (not active) but clicking any of them activates IT alone
+    DATA.sectors.forEach((sec) => {
+      if (sec.id === selSec.id) return;
+      const other = L.polygon(sec.poly, {
+        color: "#CBD5E1",
+        weight: 0.8,
+        opacity: 0.35,
+        fillColor: "#0F172A",
+        fillOpacity: 0.001,
+        interactive: true,
+      }).addTo(activeSectorLayer);
+      other.on("mouseover", () => other.setStyle({ opacity: 0.9, weight: 1.6 }));
+      other.on("mouseout", () => { other.setStyle({ opacity: 0.35, weight: 0.8 }); hideTooltip(); });
+      other.on("mousemove", (e) => {
+        showTooltip(e.originalEvent, `<strong>${escapeHtml(sec.title)}</strong><br/>${escapeHtml(sec.subtitle)}<div class="tt-kv" style="color:#93C5FD">اضغط لتنشيط هذا القطاع بدلاً من الحالي</div>`);
+      });
+      other.on("click", (e) => { L.DomEvent.stopPropagation(e); selectSector(sec.id); });
+    });
 
     // 2) Crisp sector boundary ONLY (0% fill inside -> 100% pure untouched OpenStreetMap!)
     L.polygon(selSec.poly, {
@@ -494,9 +513,10 @@
   function renderSectorsList() {
     $("kpiActivityText").textContent = state.store.activityName;
     if (DATA.counts) {
+      $("brandSubtitle").textContent = `${DATA.counts.total} قطاعاً (≤ 1 كم) بأسماء الشوارع الرئيسية فقط • الجانب الأيمن دون الأيسر • خريطة OpenStreetMap صافية كما هي`;
       $("chipAll").textContent = `الكل (${DATA.counts.total} قطاع)`;
       $("chipRight").textContent = `يمين السكة — شرق (${DATA.counts.right_rail})`;
-      $("chipLeft").textContent = `شمال السكة — غرب (${DATA.counts.left_rail})`;
+      $("chipLeft").textContent = `غرب السكة الحديد (${DATA.counts.left_rail})`;
     }
     const list = $("sectorsList"); list.innerHTML = "";
     const filtered = DATA.sectors.filter((s) => state.railFilter === "all" || s.rail_side === state.railFilter);
@@ -506,30 +526,61 @@
 
     $("overviewSummaryBar").innerHTML = `<span>📏 ${(sumLen/1000).toFixed(2)} كم إجمالي</span><span>🛣️ ${sumSt.toLocaleString("en")} شارع وحارة</span><span>🏢 ~${sumU.toLocaleString("en")} وحدة</span>`;
 
+    // Group cleanly by User Main Street Accordion
+    const groups = new Map();
     filtered.forEach((sec) => {
-      const u = getSectorTotalUnits(sec), rec = getRecord("sector", sec.id);
-      const firstPub = getVisibleTabs("sector", state.isAdmin)[0]?.fields?.find((f) => (state.isAdmin || f.public) && rec[f.id]);
-      const card = document.createElement("div");
-      card.className = "sector-card";
-      card.innerHTML = `
-        <div class="sc-num" style="background:#0F172A">${sec.num}</div>
-        <div class="sc-body">
-          <div class="sc-top">
-            <span class="sc-title">${escapeHtml(sec.title)}</span>
-            <span class="cor-tag ${sec.rail_side}">${sec.rail_side === "right_rail" ? "يمين السكة" : "شمال السكة"}</span>
+      const k = sec.corridor_id || sec.main_street;
+      if (!groups.has(k)) groups.set(k, { name: sec.main_street, rail_side: sec.rail_side, items: [] });
+      groups.get(k).items.push(sec);
+    });
+
+    let gIdx = 0;
+    groups.forEach((grp) => {
+      const gLen = grp.items.reduce((a, s) => a + s.total_length_m, 0);
+      const gUnits = grp.items.reduce((a, s) => a + getSectorTotalUnits(s).count, 0);
+      const gDiv = document.createElement("div");
+      gDiv.className = `cor-group ${gIdx < 2 ? "open" : ""}`;
+      gIdx++;
+      gDiv.innerHTML = `
+        <div class="cor-head">
+          <div>
+            <div class="cor-title">${escapeHtml(grp.name)}</div>
+            <div class="cor-meta">${grp.items.length} ${grp.items.length === 1 ? "قطاع" : "قطاعات"} • ${(gLen/1000).toFixed(2)} كم • ~${gUnits.toLocaleString("en")} وحدة (الجانب الأيمن فقط)</div>
           </div>
-          <div class="sc-sub">${escapeHtml(sec.subtitle)}</div>
-          <div class="sc-sub">📏 ${(sec.total_length_m/1000).toFixed(2)} كم (${sec.total_length_m} م) • 🛣️ ${sec.streets.length} شارع • 🏢 ${u.hasActual ? "" : "~"}${u.count.toLocaleString("en")} وحدة</div>
-          ${firstPub ? `<div class="sc-pub-preview">📌 ${escapeHtml(firstPub.label)}: ${escapeHtml(rec[firstPub.id])}</div>` : ""}
-        </div>`;
-      card.addEventListener("click", () => {
-        handleSmartTap(
-          "scard_" + sec.id,
-          () => selectSector(sec.id),
-          () => requireAdminThen(() => openEditModal("sector", sec.id, sec.title, `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع`), `أدخل الرقم السري لتعديل بيانات ${sec.title}:`)
-        );
+          <div style="display:flex;align-items:center;gap:6px">
+            <span class="cor-tag ${grp.rail_side}">${grp.rail_side === "right_rail" ? "يمين السكة" : "غرب السكة"}</span>
+            <span class="cor-chev">▾</span>
+          </div>
+        </div>
+        <div class="cor-body"></div>`;
+      gDiv.querySelector(".cor-head").addEventListener("click", () => gDiv.classList.toggle("open"));
+      const body = gDiv.querySelector(".cor-body");
+
+      grp.items.forEach((sec) => {
+        const u = getSectorTotalUnits(sec), rec = getRecord("sector", sec.id);
+        const firstPub = getVisibleTabs("sector", state.isAdmin)[0]?.fields?.find((f) => (state.isAdmin || f.public) && rec[f.id]);
+        const card = document.createElement("div");
+        card.className = "sector-card";
+        card.innerHTML = `
+          <div class="sc-num" style="background:#0F172A">${sec.num}</div>
+          <div class="sc-body">
+            <div class="sc-top">
+              <span class="sc-title">${escapeHtml(sec.title)}</span>
+            </div>
+            <div class="sc-sub">${escapeHtml(sec.subtitle)}</div>
+            <div class="sc-sub">📏 ${(sec.total_length_m/1000).toFixed(2)} كم (${sec.total_length_m} م) • 🛣️ ${sec.streets.length} شارع • 🏢 ${u.hasActual ? "" : "~"}${u.count.toLocaleString("en")} وحدة</div>
+            ${firstPub ? `<div class="sc-pub-preview">📌 ${escapeHtml(firstPub.label)}: ${escapeHtml(rec[firstPub.id])}</div>` : ""}
+          </div>`;
+        card.addEventListener("click", () => {
+          handleSmartTap(
+            "scard_" + sec.id,
+            () => selectSector(sec.id),
+            () => requireAdminThen(() => openEditModal("sector", sec.id, sec.title, `${(sec.total_length_m/1000).toFixed(2)} كم • ${sec.streets.length} شارع`), `أدخل الرقم السري لتعديل بيانات ${sec.title}:`)
+          );
+        });
+        body.appendChild(card);
       });
-      list.appendChild(card);
+      list.appendChild(gDiv);
     });
   }
 
@@ -562,6 +613,7 @@
         `<span class="st-chip units">🏢 ${u.isActual ? "فعلي: " : "تقديري: "}${u.count} وحدة</span>`,
         `<span class="st-chip equip">${escapeHtml(st.equip)}</span>`,
       ];
+      if (st.is_spine) chips.unshift(`<span class="st-chip split">↕️ الشارع الطولي للقطاع</span>`);
       if (st.note_badge) chips.push(badgeChipHtml(st));
       for (const tab of getVisibleTabs("street", state.isAdmin)) {
         for (const f of getVisibleFields(tab, "street", state.isAdmin)) {
