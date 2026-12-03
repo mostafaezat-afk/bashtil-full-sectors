@@ -393,7 +393,8 @@
 
       DATA.sectors.forEach((sec) => {
         const inFilt = state.railFilter === "all" || sec.rail_side === state.railFilter;
-        const poly = L.polygon(sec.poly, {
+        const rings = sec.polys || [sec.poly];
+        const poly = L.polygon(rings, {
           color: inFilt ? "#0F172A" : "#64748B",
           weight: inFilt ? 2.0 : 0.7,
           opacity: inFilt ? 0.88 : 0.2,
@@ -444,8 +445,9 @@
     }
 
     // ACTIVE SECTOR MODE:
-    // 1) Spotlight Mask dims everything outside the chosen sector's polygon
-    L.polygon([WORLD_RING, selSec.poly], {
+    // 1) Spotlight Mask dims everything outside the chosen sector's polygon(s)
+    const activeRings = selSec.polys || [selSec.poly];
+    L.polygon([WORLD_RING, ...activeRings], {
       stroke: false,
       fillColor: "#0F172A",
       fillOpacity: 0.58,
@@ -455,7 +457,8 @@
     // 1b) Other sectors stay dimmed (not active) but clicking any of them activates IT alone
     DATA.sectors.forEach((sec) => {
       if (sec.id === selSec.id) return;
-      const other = L.polygon(sec.poly, {
+      const otherRings = sec.polys || [sec.poly];
+      const other = L.polygon(otherRings, {
         color: "#CBD5E1",
         weight: 0.8,
         opacity: 0.35,
@@ -472,7 +475,7 @@
     });
 
     // 2) Crisp sector boundary ONLY (0% fill inside -> 100% pure untouched OpenStreetMap!)
-    L.polygon(selSec.poly, {
+    L.polygon(activeRings, {
       color: "#0F172A",
       weight: 3.6,
       fill: false,
@@ -833,12 +836,14 @@
     const offY = mapY + (mapH - spanY * scale) / 2;
     const proj = ([lat, lon]) => [offX + (lon - minLon) * cosLat * scale, offY + (maxLat - lat) * scale];
 
-    // Sector main-street boundary
-    ctx.beginPath();
-    sec.poly.forEach((pt, idx) => { const [x, y] = proj(pt); if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
-    ctx.closePath();
-    ctx.fillStyle = "#F1F5F9"; ctx.fill();
-    ctx.strokeStyle = "#0F172A"; ctx.lineWidth = 4; ctx.stroke();
+    // Sector whole-side-street boundary
+    (sec.polys || [sec.poly]).forEach((ring) => {
+      ctx.beginPath();
+      ring.forEach((pt, idx) => { const [x, y] = proj(pt); if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.closePath();
+      ctx.fillStyle = "#F1F5F9"; ctx.fill();
+      ctx.strokeStyle = "#0F172A"; ctx.lineWidth = 4; ctx.stroke();
+    });
 
     // Neutral clean street map inside PNG card
     sec.streets.forEach((st) => {
